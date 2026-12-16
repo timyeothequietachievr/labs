@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "ambientAudio": "ambient.mp3",
+  "items": [
+    {
+      "id": "still-01",
+      "kind": "image",
+      "file": "still-01.jpg",
+      "alt": "Sample still",
+      "orientation": "landscape"
+    },
+    {
+      "id": "still-02",
+      "kind": "image",
+      "file": "still-02.jpg",
+      "alt": "Portrait still",
+      "orientation": "portrait"
+    },
+    {
+      "id": "clip-01",
+      "kind": "video",
+      "file": "clip-01.mp4",
+      "poster": "clip-01-poster.jpg",
+      "alt": "Muted looping clip",
+      "orientation": "landscape"
+    }
+  ]
+}

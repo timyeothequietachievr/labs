@@ -1,0 +1,100 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import type { TileLayout, TributeMedia } from "./photos";
+import { TIMING } from "./photos";
+
+type CollageTileProps = {
+  layout: TileLayout;
+  media: TributeMedia;
+  swapToken: number;
+};
+
+export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
+  const [visible, setVisible] = useState(false);
+  const [display, setDisplay] = useState(media);
+  const [kbKey, setKbKey] = useState(0);
+  const pendingRef = useRef<TributeMedia | null>(null);
+  const firstPaint = useRef(true);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (firstPaint.current) {
+      firstPaint.current = false;
+      setDisplay(media);
+      requestAnimationFrame(() => setVisible(true));
+      return;
+    }
+
+    pendingRef.current = media;
+    setVisible(false);
+
+    const timer = window.setTimeout(() => {
+      const next = pendingRef.current;
+      if (!next) return;
+      setDisplay(next);
+      setKbKey((k) => k + 1);
+      requestAnimationFrame(() => setVisible(true));
+    }, TIMING.fadeMs);
+
+    return () => window.clearTimeout(timer);
+  }, [media, swapToken]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || display.kind !== "video") return;
+    video.muted = true;
+    video.playsInline = true;
+    void video.play().catch(() => {
+      /* autoplay may wait for gesture; muted loops usually succeed */
+    });
+  }, [display, kbKey]);
+
+  return (
+    <article
+      className="bobbie-tile"
+      data-slot={layout.id}
+      data-kind={display.kind}
+      style={{
+        top: layout.top,
+        left: layout.left,
+        width: layout.width,
+        height: layout.height,
+        zIndex: layout.z,
+      }}
+      aria-label={display.alt}
+    >
+      <div className={`bobbie-tile-fade${visible ? " is-visible" : ""}`}>
+        <div
+          key={kbKey}
+          className={`bobbie-tile-kb bobbie-kb-${layout.kenBurns}`}
+        >
+          {display.kind === "video" ? (
+            <video
+              ref={videoRef}
+              className="bobbie-tile-media"
+              src={display.src}
+              poster={display.poster}
+              muted
+              loop
+              playsInline
+              autoPlay
+              preload="metadata"
+              aria-label={display.alt}
+            />
+          ) : (
+            <Image
+              src={display.src}
+              alt={display.alt}
+              fill
+              sizes="(max-width: 720px) 50vw, 35vw"
+              className="bobbie-tile-media"
+              priority={layout.id === "t5"}
+            />
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
