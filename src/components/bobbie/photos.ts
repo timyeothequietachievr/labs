@@ -64,7 +64,20 @@ export function pickMedia(
   const available = pool.filter((p) => !excludeIds.has(p.id));
   const source = available.length >= count ? available : pool;
   const shuffled = [...source].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, count);
+  const picked = shuffled.slice(0, count);
+
+  // When filling the collage, keep at least one muted clip visible if the pool has video.
+  if (count > 1) {
+    const poolVideo = pool.find(
+      (p) => p.kind === "video" && !excludeIds.has(p.id),
+    );
+    const hasVideo = picked.some((p) => p.kind === "video");
+    if (poolVideo && !hasVideo) {
+      picked[picked.length - 1] = poolVideo;
+    }
+  }
+
+  return picked;
 }
 
 /** @deprecated Use pickMedia */

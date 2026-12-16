@@ -113,6 +113,19 @@ export const PLACEHOLDER_MANIFEST: TributeMedia[] = [
     alt: "Hills at golden hour",
     orientation: "landscape",
   },
+  /**
+   * Kept early in the pool so SSR / first paint can include a muted video tile.
+   * Real tribute clips replace this via /bobbie/samples/manifest.json.
+   */
+  {
+    id: "sample-clip",
+    kind: "video",
+    src: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+    poster:
+      "https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=900&q=80",
+    alt: "Soft flower clip placeholder",
+    orientation: "portrait",
+  },
   {
     id: "u-portrait-soft",
     kind: "image",
@@ -189,15 +202,6 @@ export const PLACEHOLDER_MANIFEST: TributeMedia[] = [
     src: "https://picsum.photos/id/1015/1400/900",
     alt: "Valley bridge placeholder",
     orientation: "landscape",
-  },
-  {
-    id: "sample-clip",
-    kind: "video",
-    src: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-    poster:
-      "https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=900&q=80",
-    alt: "Soft flower clip placeholder",
-    orientation: "portrait",
   },
 ];
 
