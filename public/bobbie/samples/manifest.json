@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "ambientAudio": "audio/ambient.m4a",
   "items": [
     {
@@ -678,6 +678,46 @@
       "orientation": "landscape",
       "focusX": 0.5466,
       "focusY": 0.4675
+    },
+    {
+      "id": "clip-03",
+      "kind": "video",
+      "file": "clips/clip-03.mp4",
+      "poster": "clips/clip-03-poster.jpg",
+      "alt": "Muted Bobbie Live Photo clip",
+      "orientation": "portrait",
+      "focusX": 0.3874,
+      "focusY": 0.3803
+    },
+    {
+      "id": "clip-04",
+      "kind": "video",
+      "file": "clips/clip-04.mp4",
+      "poster": "clips/clip-04-poster.jpg",
+      "alt": "Muted Bobbie Live Photo clip",
+      "orientation": "portrait",
+      "focusX": 0.374,
+      "focusY": 0.4943
+    },
+    {
+      "id": "clip-05",
+      "kind": "video",
+      "file": "clips/clip-05.mp4",
+      "poster": "clips/clip-05-poster.jpg",
+      "alt": "Muted Bobbie Live Photo clip",
+      "orientation": "landscape",
+      "focusX": 0.3523,
+      "focusY": 0.3595
+    },
+    {
+      "id": "clip-06",
+      "kind": "video",
+      "file": "clips/clip-06.mp4",
+      "poster": "clips/clip-06-poster.jpg",
+      "alt": "Muted Bobbie Live Photo clip",
+      "orientation": "landscape",
+      "focusX": 0.4029,
+      "focusY": 0.4457
     }
   ]
 }

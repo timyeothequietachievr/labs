@@ -266,7 +266,7 @@ export function BobbieTribute() {
               type="button"
               className="bobbie-refresh"
               onClick={refreshAll}
-              aria-label="Refresh collage"
+              aria-label="Refresh all"
             >
               <svg className="bobbie-refresh-ring" viewBox="0 0 56 56" aria-hidden="true">
                 <circle
@@ -287,7 +287,7 @@ export function BobbieTribute() {
                   transform="rotate(-90 28 28)"
                 />
               </svg>
-              <span className="bobbie-refresh-label">Refresh</span>
+              <span className="bobbie-refresh-label">Refresh all</span>
             </button>
 
             <div className="bobbie-chrome-end">
