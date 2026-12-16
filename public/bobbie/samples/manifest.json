@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "bobbie-01",
+      "kind": "image",
+      "file": "bobbie-01.jpg",
+      "alt": "Bobbie portrait",
+      "orientation": "portrait"
+    },
+    {
+      "id": "bobbie-02",
+      "kind": "image",
+      "file": "bobbie-02.jpg",
+      "alt": "Bobbie portrait",
+      "orientation": "portrait"
+    },
+    {
+      "id": "bobbie-03",
+      "kind": "image",
+      "file": "bobbie-03.jpg",
+      "alt": "Bobbie portrait",
+      "orientation": "portrait"
+    },
+    {
+      "id": "bobbie-04",
+      "kind": "image",
+      "file": "bobbie-04.jpg",
+      "alt": "Bobbie portrait",
+      "orientation": "portrait"
+    },
+    {
+      "id": "bobbie-05",
+      "kind": "image",
+      "file": "bobbie-05.jpg",
+      "alt": "Bobbie square still",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-06",
+      "kind": "image",
+      "file": "bobbie-06.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-07",
+      "kind": "image",
+      "file": "bobbie-07.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-08",
+      "kind": "image",
+      "file": "bobbie-08.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-09",
+      "kind": "image",
+      "file": "bobbie-09.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-10",
+      "kind": "image",
+      "file": "bobbie-10.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-11",
+      "kind": "image",
+      "file": "bobbie-11.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-12",
+      "kind": "image",
+      "file": "bobbie-12.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-13",
+      "kind": "image",
+      "file": "bobbie-13.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-14",
+      "kind": "image",
+      "file": "bobbie-14.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bobbie-15",
+      "kind": "image",
+      "file": "bobbie-15.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape"
+    },
+    {
+      "id": "clip-01",
+      "kind": "video",
+      "file": "clips/clip-01.mp4",
+      "poster": "clips/clip-01-poster.jpg",
+      "alt": "Muted Bobbie clip",
+      "orientation": "portrait"
+    },
+    {
+      "id": "clip-02",
+      "kind": "video",
+      "file": "clips/clip-02.mp4",
+      "poster": "clips/clip-02-poster.jpg",
+      "alt": "Muted Bobbie clip",
+      "orientation": "landscape"
+    }
+  ]
+}
