@@ -5,10 +5,13 @@ import { CollageTile } from "./CollageTile";
 import { CommentOverlay } from "./CommentOverlay";
 import { CommentSheet } from "./CommentSheet";
 import {
+  MOBILE_TILE_LAYOUTS,
+  NARROW_LAYOUT_MQ,
   TILE_LAYOUTS,
   TIMING,
   loadSampleManifest,
   pickMedia,
+  type TileLayout,
   type TributeMedia,
 } from "./photos";
 import { useAmbientAudio } from "./useAmbientAudio";
@@ -32,7 +35,26 @@ function ChatBubbleIcon() {
   );
 }
 
+function useNarrowLayout() {
+  const [narrow, setNarrow] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW_LAYOUT_MQ);
+    const apply = () => setNarrow(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  return narrow;
+}
+
 export function BobbieTribute() {
+  const narrow = useNarrowLayout();
+  const layouts: TileLayout[] = narrow ? MOBILE_TILE_LAYOUTS : TILE_LAYOUTS;
+  const layoutsRef = useRef(layouts);
+  layoutsRef.current = layouts;
+
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [pool, setPool] = useState<TributeMedia[]>([]);
   const [slots, setSlots] = useState<(TributeMedia | undefined)[]>(() =>
@@ -58,8 +80,9 @@ export function BobbieTribute() {
 
   const refreshAll = useCallback(() => {
     if (poolRef.current.length === 0) return;
+    const currentLayouts = layoutsRef.current;
     const used = new Set<string>();
-    const nextSlots = TILE_LAYOUTS.map(() => {
+    const nextSlots = currentLayouts.map(() => {
       const [picked] = pickMedia(1, used, poolRef.current);
       if (picked) used.add(picked.id);
       return picked ?? pickMedia(1, new Set(), poolRef.current)[0];
@@ -90,13 +113,14 @@ export function BobbieTribute() {
       if (cancelled) return;
       if (!sample?.items?.length) {
         setPool([]);
-        setSlots(TILE_LAYOUTS.map(() => undefined));
+        setSlots(layoutsRef.current.map(() => undefined));
         setLoadState("empty");
         return;
       }
       setPool(sample.items);
       if (sample.ambientAudio) setAmbientSrc(sample.ambientAudio);
-      setSlots(pickMedia(TILE_LAYOUTS.length, new Set(), sample.items));
+      setSlots(pickMedia(layoutsRef.current.length, new Set(), sample.items));
+      setSwapTokens(layoutsRef.current.map(() => 0));
       setLoadState("ready");
     });
 
@@ -104,6 +128,15 @@ export function BobbieTribute() {
       cancelled = true;
     };
   }, []);
+
+  // When crossing the narrow breakpoint, repack slots for the active layout count.
+  // Crops still use each media item's focusX/focusY via CollageTile object-position.
+  useEffect(() => {
+    if (loadState !== "ready" || pool.length === 0) return;
+    setSlots(pickMedia(layouts.length, new Set(), pool));
+    setSwapTokens(layouts.map(() => 0));
+    setRefreshEpoch((n) => n + 1);
+  }, [narrow, layouts.length, loadState, pool]);
 
   useEffect(() => {
     if (loadState !== "ready") return;
@@ -121,7 +154,7 @@ export function BobbieTribute() {
       const [next] = pickMedia(1, used, poolRef.current);
       if (!next) return;
 
-      const target = index % TILE_LAYOUTS.length;
+      const target = index % layoutsRef.current.length;
       index += 1;
 
       setSlots((prev) => {
@@ -141,7 +174,7 @@ export function BobbieTribute() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [loadState]);
+  }, [loadState, narrow]);
 
   // 120s circular countdown (full → empty) → auto full refresh; manual Refresh resets.
   useEffect(() => {
@@ -202,12 +235,12 @@ export function BobbieTribute() {
       {loadState === "ready" ? (
         <>
           <div className="bobbie-collage" aria-hidden={overlayOpen}>
-            {TILE_LAYOUTS.map((layout, i) => (
+            {layouts.map((layout, i) => (
               <CollageTile
                 key={layout.id}
                 layout={layout}
                 media={slots[i]}
-                swapToken={swapTokens[i]}
+                swapToken={swapTokens[i] ?? 0}
               />
             ))}
           </div>

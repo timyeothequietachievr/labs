@@ -123,7 +123,7 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
               sizes="(max-width: 720px) 95vw, 60vw"
               quality={85}
               className="bobbie-tile-media"
-              priority={layout.id === "t5"}
+              priority={layout.id === "t5" || layout.id === "m4"}
               style={focusStyle}
             />
           )}

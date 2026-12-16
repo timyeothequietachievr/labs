@@ -49,6 +49,21 @@ export const TILE_LAYOUTS: TileLayout[] = [
   { id: "t9", top: "72%", left: "64%", width: "38%", height: "30%", z: 3, kenBurns: "nw" },
 ];
 
+/**
+ * Narrow / mobile: fewer, taller overlapping tiles that cover 100vw × 100dvh
+ * with no letterboxing. Desktop TILE_LAYOUTS stay unchanged above 720px.
+ */
+export const MOBILE_TILE_LAYOUTS: TileLayout[] = [
+  { id: "m1", top: "-2%", left: "-3%", width: "62%", height: "46%", z: 2, kenBurns: "se" },
+  { id: "m2", top: "-2%", left: "48%", width: "58%", height: "40%", z: 3, kenBurns: "nw" },
+  { id: "m3", top: "34%", left: "-3%", width: "60%", height: "42%", z: 4, kenBurns: "ne" },
+  { id: "m4", top: "28%", left: "45%", width: "62%", height: "46%", z: 5, kenBurns: "in" },
+  { id: "m5", top: "66%", left: "-3%", width: "58%", height: "40%", z: 3, kenBurns: "sw" },
+  { id: "m6", top: "62%", left: "44%", width: "62%", height: "44%", z: 4, kenBurns: "out" },
+];
+
+export const NARROW_LAYOUT_MQ = "(max-width: 720px)";
+
 export const TIMING = {
   fadeMs: 900,
   kenBurnsSec: 28,

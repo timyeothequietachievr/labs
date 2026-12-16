@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "ambientAudio": "audio/ambient.m4a",
   "items": [
     {
@@ -147,6 +147,537 @@
       "orientation": "landscape",
       "focusX": 0.3991,
       "focusY": 0.4128
+    },
+    {
+      "id": "bobbie-16",
+      "kind": "image",
+      "file": "bobbie-16.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4241,
+      "focusY": 0.4832
+    },
+    {
+      "id": "bobbie-17",
+      "kind": "image",
+      "file": "bobbie-17.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.6075,
+      "focusY": 0.6708
+    },
+    {
+      "id": "bobbie-18",
+      "kind": "image",
+      "file": "bobbie-18.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5034,
+      "focusY": 0.4063
+    },
+    {
+      "id": "bobbie-19",
+      "kind": "image",
+      "file": "bobbie-19.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.431,
+      "focusY": 0.3247
+    },
+    {
+      "id": "bobbie-20",
+      "kind": "image",
+      "file": "bobbie-20.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4217,
+      "focusY": 0.4361
+    },
+    {
+      "id": "bobbie-21",
+      "kind": "image",
+      "file": "bobbie-21.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4134,
+      "focusY": 0.6264
+    },
+    {
+      "id": "bobbie-22",
+      "kind": "image",
+      "file": "bobbie-22.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.3835,
+      "focusY": 0.3398
+    },
+    {
+      "id": "bobbie-23",
+      "kind": "image",
+      "file": "bobbie-23.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.3764,
+      "focusY": 0.3363
+    },
+    {
+      "id": "bobbie-24",
+      "kind": "image",
+      "file": "bobbie-24.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4052,
+      "focusY": 0.474
+    },
+    {
+      "id": "bobbie-25",
+      "kind": "image",
+      "file": "bobbie-25.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4207,
+      "focusY": 0.5042
+    },
+    {
+      "id": "bobbie-26",
+      "kind": "image",
+      "file": "bobbie-26.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4262,
+      "focusY": 0.3973
+    },
+    {
+      "id": "bobbie-27",
+      "kind": "image",
+      "file": "bobbie-27.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.46,
+      "focusY": 0.558
+    },
+    {
+      "id": "bobbie-28",
+      "kind": "image",
+      "file": "bobbie-28.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4177,
+      "focusY": 0.4961
+    },
+    {
+      "id": "bobbie-29",
+      "kind": "image",
+      "file": "bobbie-29.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5794,
+      "focusY": 0.5313
+    },
+    {
+      "id": "bobbie-30",
+      "kind": "image",
+      "file": "bobbie-30.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5393,
+      "focusY": 0.5992
+    },
+    {
+      "id": "bobbie-31",
+      "kind": "image",
+      "file": "bobbie-31.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.3164,
+      "focusY": 0.4624
+    },
+    {
+      "id": "bobbie-32",
+      "kind": "image",
+      "file": "bobbie-32.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4312,
+      "focusY": 0.4585
+    },
+    {
+      "id": "bobbie-33",
+      "kind": "image",
+      "file": "bobbie-33.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5687,
+      "focusY": 0.3854
+    },
+    {
+      "id": "bobbie-34",
+      "kind": "image",
+      "file": "bobbie-34.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4225,
+      "focusY": 0.4327
+    },
+    {
+      "id": "bobbie-35",
+      "kind": "image",
+      "file": "bobbie-35.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4,
+      "focusY": 0.342
+    },
+    {
+      "id": "bobbie-36",
+      "kind": "image",
+      "file": "bobbie-36.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.6251,
+      "focusY": 0.3757
+    },
+    {
+      "id": "bobbie-37",
+      "kind": "image",
+      "file": "bobbie-37.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4757,
+      "focusY": 0.3307
+    },
+    {
+      "id": "bobbie-38",
+      "kind": "image",
+      "file": "bobbie-38.jpg",
+      "alt": "Bobbie portrait",
+      "orientation": "portrait",
+      "focusX": 0.4134,
+      "focusY": 0.358
+    },
+    {
+      "id": "bobbie-39",
+      "kind": "image",
+      "file": "bobbie-39.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5908,
+      "focusY": 0.4762
+    },
+    {
+      "id": "bobbie-40",
+      "kind": "image",
+      "file": "bobbie-40.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4964,
+      "focusY": 0.4802
+    },
+    {
+      "id": "bobbie-41",
+      "kind": "image",
+      "file": "bobbie-41.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.3788,
+      "focusY": 0.4663
+    },
+    {
+      "id": "bobbie-42",
+      "kind": "image",
+      "file": "bobbie-42.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4528,
+      "focusY": 0.4102
+    },
+    {
+      "id": "bobbie-43",
+      "kind": "image",
+      "file": "bobbie-43.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4858,
+      "focusY": 0.6296
+    },
+    {
+      "id": "bobbie-44",
+      "kind": "image",
+      "file": "bobbie-44.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.2891,
+      "focusY": 0.5563
+    },
+    {
+      "id": "bobbie-45",
+      "kind": "image",
+      "file": "bobbie-45.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4369,
+      "focusY": 0.4971
+    },
+    {
+      "id": "bobbie-46",
+      "kind": "image",
+      "file": "bobbie-46.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5895,
+      "focusY": 0.5735
+    },
+    {
+      "id": "bobbie-47",
+      "kind": "image",
+      "file": "bobbie-47.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4502,
+      "focusY": 0.4606
+    },
+    {
+      "id": "bobbie-48",
+      "kind": "image",
+      "file": "bobbie-48.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.6071,
+      "focusY": 0.7293
+    },
+    {
+      "id": "bobbie-49",
+      "kind": "image",
+      "file": "bobbie-49.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4046,
+      "focusY": 0.5172
+    },
+    {
+      "id": "bobbie-50",
+      "kind": "image",
+      "file": "bobbie-50.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5156,
+      "focusY": 0.3726
+    },
+    {
+      "id": "bobbie-51",
+      "kind": "image",
+      "file": "bobbie-51.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.7608,
+      "focusY": 0.5128
+    },
+    {
+      "id": "bobbie-52",
+      "kind": "image",
+      "file": "bobbie-52.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.6924,
+      "focusY": 0.3685
+    },
+    {
+      "id": "bobbie-53",
+      "kind": "image",
+      "file": "bobbie-53.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4968,
+      "focusY": 0.4126
+    },
+    {
+      "id": "bobbie-54",
+      "kind": "image",
+      "file": "bobbie-54.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4281,
+      "focusY": 0.3816
+    },
+    {
+      "id": "bobbie-55",
+      "kind": "image",
+      "file": "bobbie-55.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.401,
+      "focusY": 0.4177
+    },
+    {
+      "id": "bobbie-56",
+      "kind": "image",
+      "file": "bobbie-56.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5854,
+      "focusY": 0.5782
+    },
+    {
+      "id": "bobbie-57",
+      "kind": "image",
+      "file": "bobbie-57.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5177,
+      "focusY": 0.5401
+    },
+    {
+      "id": "bobbie-58",
+      "kind": "image",
+      "file": "bobbie-58.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.3877,
+      "focusY": 0.4988
+    },
+    {
+      "id": "bobbie-59",
+      "kind": "image",
+      "file": "bobbie-59.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5181,
+      "focusY": 0.249
+    },
+    {
+      "id": "bobbie-60",
+      "kind": "image",
+      "file": "bobbie-60.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.3579,
+      "focusY": 0.508
+    },
+    {
+      "id": "bobbie-61",
+      "kind": "image",
+      "file": "bobbie-61.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.7011,
+      "focusY": 0.3841
+    },
+    {
+      "id": "bobbie-62",
+      "kind": "image",
+      "file": "bobbie-62.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5777,
+      "focusY": 0.5103
+    },
+    {
+      "id": "bobbie-63",
+      "kind": "image",
+      "file": "bobbie-63.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4882,
+      "focusY": 0.445
+    },
+    {
+      "id": "bobbie-64",
+      "kind": "image",
+      "file": "bobbie-64.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4856,
+      "focusY": 0.5102
+    },
+    {
+      "id": "bobbie-65",
+      "kind": "image",
+      "file": "bobbie-65.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4024,
+      "focusY": 0.5197
+    },
+    {
+      "id": "bobbie-66",
+      "kind": "image",
+      "file": "bobbie-66.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4076,
+      "focusY": 0.4716
+    },
+    {
+      "id": "bobbie-67",
+      "kind": "image",
+      "file": "bobbie-67.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4418,
+      "focusY": 0.3759
+    },
+    {
+      "id": "bobbie-68",
+      "kind": "image",
+      "file": "bobbie-68.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4723,
+      "focusY": 0.4473
+    },
+    {
+      "id": "bobbie-69",
+      "kind": "image",
+      "file": "bobbie-69.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.4166,
+      "focusY": 0.3148
+    },
+    {
+      "id": "bobbie-70",
+      "kind": "image",
+      "file": "bobbie-70.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5504,
+      "focusY": 0.4061
+    },
+    {
+      "id": "bobbie-71",
+      "kind": "image",
+      "file": "bobbie-71.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5739,
+      "focusY": 0.3271
+    },
+    {
+      "id": "bobbie-72",
+      "kind": "image",
+      "file": "bobbie-72.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.3624,
+      "focusY": 0.6392
+    },
+    {
+      "id": "bobbie-73",
+      "kind": "image",
+      "file": "bobbie-73.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.627,
+      "focusY": 0.4164
+    },
+    {
+      "id": "bobbie-74",
+      "kind": "image",
+      "file": "bobbie-74.jpg",
+      "alt": "Bobbie landscape",
+      "orientation": "landscape",
+      "focusX": 0.5466,
+      "focusY": 0.4675
     }
   ]
 }
