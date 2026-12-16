@@ -120,7 +120,8 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
               src={display.src}
               alt={display.alt}
               fill
-              sizes="(max-width: 720px) 50vw, 35vw"
+              sizes="(max-width: 720px) 95vw, 60vw"
+              quality={85}
               className="bobbie-tile-media"
               priority={layout.id === "t5"}
               style={focusStyle}

@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "ambientAudio": "audio/ambient.m4a",
   "items": [
     {
@@ -8,8 +8,8 @@
       "file": "bobbie-01.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.5345,
-      "focusY": 0.4076
+      "focusX": 0.5356,
+      "focusY": 0.4086
     },
     {
       "id": "bobbie-02",
@@ -17,7 +17,7 @@
       "file": "bobbie-02.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.4725,
+      "focusX": 0.4722,
       "focusY": 0.5719
     },
     {
@@ -26,8 +26,8 @@
       "file": "bobbie-03.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.286,
-      "focusY": 0.4833
+      "focusX": 0.2853,
+      "focusY": 0.4831
     },
     {
       "id": "bobbie-04",
@@ -35,8 +35,8 @@
       "file": "bobbie-04.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.5012,
-      "focusY": 0.4373
+      "focusX": 0.4955,
+      "focusY": 0.4398
     },
     {
       "id": "bobbie-05",
@@ -44,8 +44,8 @@
       "file": "bobbie-05.jpg",
       "alt": "Bobbie square still",
       "orientation": "landscape",
-      "focusX": 0.3156,
-      "focusY": 0.4567
+      "focusX": 0.3158,
+      "focusY": 0.4573
     },
     {
       "id": "bobbie-07",
@@ -53,8 +53,8 @@
       "file": "bobbie-07.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.4475,
-      "focusY": 0.3539
+      "focusX": 0.4477,
+      "focusY": 0.3529
     },
     {
       "id": "bobbie-08",
@@ -62,8 +62,8 @@
       "file": "bobbie-08.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.4855,
-      "focusY": 0.5691
+      "focusX": 0.4853,
+      "focusY": 0.568
     },
     {
       "id": "bobbie-09",
@@ -71,8 +71,8 @@
       "file": "bobbie-09.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.5081,
-      "focusY": 0.3494
+      "focusX": 0.5059,
+      "focusY": 0.3489
     },
     {
       "id": "bobbie-10",
@@ -80,8 +80,8 @@
       "file": "bobbie-10.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.422,
-      "focusY": 0.3705
+      "focusX": 0.4209,
+      "focusY": 0.3703
     },
     {
       "id": "bobbie-11",
@@ -89,8 +89,8 @@
       "file": "bobbie-11.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.5197,
-      "focusY": 0.5677
+      "focusX": 0.5188,
+      "focusY": 0.5666
     },
     {
       "id": "bobbie-12",
@@ -98,8 +98,8 @@
       "file": "bobbie-12.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.4855,
-      "focusY": 0.4955
+      "focusX": 0.4192,
+      "focusY": 0.4478
     },
     {
       "id": "bobbie-13",
@@ -107,8 +107,8 @@
       "file": "bobbie-13.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.3611,
-      "focusY": 0.4952
+      "focusX": 0.3599,
+      "focusY": 0.4956
     },
     {
       "id": "bobbie-14",
@@ -116,8 +116,8 @@
       "file": "bobbie-14.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.4224,
-      "focusY": 0.6053
+      "focusX": 0.4203,
+      "focusY": 0.6046
     },
     {
       "id": "bobbie-15",
@@ -125,8 +125,8 @@
       "file": "bobbie-15.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.436,
-      "focusY": 0.459
+      "focusX": 0.4379,
+      "focusY": 0.4592
     },
     {
       "id": "clip-01",
