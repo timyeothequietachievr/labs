@@ -1,0 +1,88 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+
+type CommentOverlayProps = {
+  open: boolean;
+  onClose: () => void;
+};
+
+export function CommentOverlay({ open, onClose }: CommentOverlayProps) {
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  if (!open) return null;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitted(true);
+  }
+
+  function handleClose() {
+    setSubmitted(false);
+    setName("");
+    setMessage("");
+    onClose();
+  }
+
+  return (
+    <div
+      className="bobbie-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="bobbie-comment-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) handleClose();
+      }}
+    >
+      <div className="bobbie-overlay-panel">
+        <h2 id="bobbie-comment-title">Leave a comment</h2>
+        <p>A quiet place for a note — storage comes later.</p>
+
+        {submitted ? (
+          <>
+            <p className="bobbie-thanks">Thank you. Comments will be saved soon.</p>
+            <div className="bobbie-overlay-actions">
+              <button type="button" className="bobbie-btn bobbie-btn-primary" onClick={handleClose}>
+                Close
+              </button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <div className="bobbie-field">
+              <label htmlFor="bobbie-comment-name">Your name</label>
+              <input
+                id="bobbie-comment-name"
+                name="name"
+                autoComplete="name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+              />
+            </div>
+            <div className="bobbie-field">
+              <label htmlFor="bobbie-comment-message">Message</label>
+              <textarea
+                id="bobbie-comment-message"
+                name="message"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                required
+              />
+            </div>
+            <div className="bobbie-overlay-actions">
+              <button type="button" className="bobbie-btn" onClick={handleClose}>
+                Cancel
+              </button>
+              <button type="submit" className="bobbie-btn bobbie-btn-primary">
+                Send
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

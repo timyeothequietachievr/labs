@@ -1,0 +1,103 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { AMBIENT_AUDIO_SRC, TIMING } from "./photos";
+
+function rampVolume(
+  audio: HTMLAudioElement,
+  to: number,
+  durationMs: number,
+  cancelRef: { id: number | null },
+) {
+  if (cancelRef.id !== null) {
+    cancelAnimationFrame(cancelRef.id);
+    cancelRef.id = null;
+  }
+
+  const from = audio.volume;
+  const start = performance.now();
+
+  const tick = (now: number) => {
+    const t = Math.min(1, (now - start) / durationMs);
+    audio.volume = from + (to - from) * t;
+    if (t < 1) {
+      cancelRef.id = requestAnimationFrame(tick);
+    } else {
+      cancelRef.id = null;
+    }
+  };
+
+  cancelRef.id = requestAnimationFrame(tick);
+}
+
+export function useAmbientAudio() {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rampRef = useRef<{ id: number | null }>({ id: null });
+  const [muted, setMuted] = useState(false);
+  const [needsGesture, setNeedsGesture] = useState(false);
+
+  useEffect(() => {
+    const audio = new Audio(AMBIENT_AUDIO_SRC);
+    audio.loop = true;
+    audio.preload = "auto";
+    audio.volume = TIMING.ambientVolume;
+    audioRef.current = audio;
+
+    void audio.play().then(
+      () => setNeedsGesture(false),
+      () => setNeedsGesture(true),
+    );
+
+    return () => {
+      if (rampRef.current.id !== null) {
+        cancelAnimationFrame(rampRef.current.id);
+      }
+      audio.pause();
+      audio.src = "";
+      audioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!needsGesture) return;
+
+    const start = () => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      void audio.play().then(
+        () => setNeedsGesture(false),
+        () => {
+          /* keep hint until a later gesture works */
+        },
+      );
+    };
+
+    window.addEventListener("pointerdown", start);
+    window.addEventListener("keydown", start);
+    return () => {
+      window.removeEventListener("pointerdown", start);
+      window.removeEventListener("keydown", start);
+    };
+  }, [needsGesture]);
+
+  function toggleMute() {
+    const audio = audioRef.current;
+    setMuted((wasMuted) => {
+      const nextMuted = !wasMuted;
+      if (audio) {
+        rampVolume(
+          audio,
+          nextMuted ? 0 : TIMING.ambientVolume,
+          TIMING.muteFadeMs,
+          rampRef.current,
+        );
+        if (audio.paused) {
+          void audio.play().catch(() => undefined);
+        }
+      }
+      return nextMuted;
+    });
+  }
+
+  return { muted, toggleMute, needsGesture };
+}
