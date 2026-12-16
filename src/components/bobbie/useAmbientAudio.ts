@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AMBIENT_AUDIO_SRC, TIMING } from "./photos";
+import { TIMING } from "./photos";
 
 function rampVolume(
   audio: HTMLAudioElement,
@@ -30,16 +30,21 @@ function rampVolume(
   cancelRef.id = requestAnimationFrame(tick);
 }
 
-export function useAmbientAudio(srcOverride?: string) {
+/** Plays only when a samples-manifest ambient track is provided — no stock CDN audio. */
+export function useAmbientAudio(src?: string) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rampRef = useRef<{ id: number | null }>({ id: null });
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const [needsGesture, setNeedsGesture] = useState(false);
-  const src = srcOverride ?? AMBIENT_AUDIO_SRC;
 
   useEffect(() => {
+    if (!src) {
+      setNeedsGesture(false);
+      return;
+    }
+
     const audio = new Audio(src);
     audio.loop = true;
     audio.preload = "auto";

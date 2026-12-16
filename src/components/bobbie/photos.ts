@@ -7,8 +7,6 @@ export type {
 export {
   BOBBIE_SAMPLES_BASE,
   SAMPLES_MANIFEST_URL,
-  PLACEHOLDER_MANIFEST,
-  PLACEHOLDER_AMBIENT_AUDIO_SRC,
   MEDIA_POOL,
   sampleSrc,
   resolveSampleManifest,
@@ -16,7 +14,7 @@ export {
 } from "./media-manifest";
 
 import type { TributeMedia } from "./media-manifest";
-import { MEDIA_POOL, PLACEHOLDER_AMBIENT_AUDIO_SRC } from "./media-manifest";
+import { MEDIA_POOL } from "./media-manifest";
 
 /** @deprecated Use MEDIA_POOL */
 export const PHOTO_POOL = MEDIA_POOL;
@@ -52,9 +50,6 @@ export const TIMING = {
   refreshStaggerMs: 110,
   ambientVolume: 0.32,
 } as const;
-
-/** Fallback ambient until samples manifest supplies ambientAudio. */
-export const AMBIENT_AUDIO_SRC = PLACEHOLDER_AMBIENT_AUDIO_SRC;
 
 export function pickMedia(
   count: number,

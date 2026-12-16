@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { CollageTile } from "./CollageTile";
 import { CommentOverlay } from "./CommentOverlay";
 import {
-  MEDIA_POOL,
   TILE_LAYOUTS,
   TIMING,
   loadSampleManifest,
@@ -14,14 +13,14 @@ import {
 import { useAmbientAudio } from "./useAmbientAudio";
 import "./bobbie.css";
 
-/** Deterministic first paint (SSR + hydration), then reshuffle on mount. */
-function ssrSlots(): TributeMedia[] {
-  return MEDIA_POOL.slice(0, TILE_LAYOUTS.length);
-}
+type LoadState = "loading" | "ready" | "empty";
 
 export function BobbieTribute() {
-  const [pool, setPool] = useState<TributeMedia[]>(MEDIA_POOL);
-  const [slots, setSlots] = useState<TributeMedia[]>(ssrSlots);
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [pool, setPool] = useState<TributeMedia[]>([]);
+  const [slots, setSlots] = useState<(TributeMedia | undefined)[]>(() =>
+    TILE_LAYOUTS.map(() => undefined),
+  );
   const [swapTokens, setSwapTokens] = useState(() =>
     TILE_LAYOUTS.map(() => 0),
   );
@@ -38,10 +37,16 @@ export function BobbieTribute() {
 
     void loadSampleManifest().then((sample) => {
       if (cancelled) return;
-      const nextPool = sample?.items?.length ? sample.items : MEDIA_POOL;
-      setPool(nextPool);
-      if (sample?.ambientAudio) setAmbientSrc(sample.ambientAudio);
-      setSlots(pickMedia(TILE_LAYOUTS.length, new Set(), nextPool));
+      if (!sample?.items?.length) {
+        setPool([]);
+        setSlots(TILE_LAYOUTS.map(() => undefined));
+        setLoadState("empty");
+        return;
+      }
+      setPool(sample.items);
+      if (sample.ambientAudio) setAmbientSrc(sample.ambientAudio);
+      setSlots(pickMedia(TILE_LAYOUTS.length, new Set(), sample.items));
+      setLoadState("ready");
     });
 
     return () => {
@@ -50,6 +55,8 @@ export function BobbieTribute() {
   }, []);
 
   useEffect(() => {
+    if (loadState !== "ready") return;
+
     let cancelled = false;
     let index = 0;
 
@@ -57,7 +64,9 @@ export function BobbieTribute() {
       if (cancelled) return;
 
       const current = slotsRef.current;
-      const used = new Set(current.map((m) => m.id));
+      const used = new Set(
+        current.filter(Boolean).map((m) => (m as TributeMedia).id),
+      );
       const [next] = pickMedia(1, used, poolRef.current);
       if (!next) return;
 
@@ -81,9 +90,10 @@ export function BobbieTribute() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, []);
+  }, [loadState]);
 
   function refreshAll() {
+    if (poolRef.current.length === 0) return;
     const used = new Set<string>();
     const nextSlots = TILE_LAYOUTS.map(() => {
       const [picked] = pickMedia(1, used, poolRef.current);
@@ -111,41 +121,61 @@ export function BobbieTribute() {
     <div className="bobbie-shell">
       <h1 className="bobbie-title">Bobbie</h1>
 
-      <div className="bobbie-collage" aria-hidden={commentOpen}>
-        {TILE_LAYOUTS.map((layout, i) => (
-          <CollageTile
-            key={layout.id}
-            layout={layout}
-            media={slots[i]}
-            swapToken={swapTokens[i]}
-          />
-        ))}
-      </div>
-
-      {needsGesture ? (
-        <p className="bobbie-audio-hint">Tap anywhere to start the music</p>
+      {loadState === "loading" ? (
+        <p className="bobbie-status" role="status">
+          Loading Bobbie photos…
+        </p>
       ) : null}
 
-      <div className="bobbie-chrome">
-        <button
-          type="button"
-          className="bobbie-btn"
-          onClick={toggleMute}
-          aria-pressed={muted}
-        >
-          {muted ? "Unmute" : "Mute"}
-        </button>
-        <button type="button" className="bobbie-btn" onClick={refreshAll}>
-          Refresh
-        </button>
-        <button
-          type="button"
-          className="bobbie-btn bobbie-btn-primary"
-          onClick={() => setCommentOpen(true)}
-        >
-          Leave a comment
-        </button>
-      </div>
+      {loadState === "empty" ? (
+        <div className="bobbie-status bobbie-status-error" role="alert">
+          <p>No Bobbie sample photos found.</p>
+          <p>
+            Add files under <code>public/bobbie/samples/</code> and a{" "}
+            <code>manifest.json</code>. Demo stock images are disabled.
+          </p>
+        </div>
+      ) : null}
+
+      {loadState === "ready" ? (
+        <>
+          <div className="bobbie-collage" aria-hidden={commentOpen}>
+            {TILE_LAYOUTS.map((layout, i) => (
+              <CollageTile
+                key={layout.id}
+                layout={layout}
+                media={slots[i]}
+                swapToken={swapTokens[i]}
+              />
+            ))}
+          </div>
+
+          {needsGesture ? (
+            <p className="bobbie-audio-hint">Tap anywhere to start the music</p>
+          ) : null}
+
+          <div className="bobbie-chrome">
+            <button
+              type="button"
+              className="bobbie-btn"
+              onClick={toggleMute}
+              aria-pressed={muted}
+            >
+              {muted ? "Unmute" : "Mute"}
+            </button>
+            <button type="button" className="bobbie-btn" onClick={refreshAll}>
+              Refresh
+            </button>
+            <button
+              type="button"
+              className="bobbie-btn bobbie-btn-primary"
+              onClick={() => setCommentOpen(true)}
+            >
+              Leave a comment
+            </button>
+          </div>
+        </>
+      ) : null}
 
       <CommentOverlay open={commentOpen} onClose={() => setCommentOpen(false)} />
     </div>

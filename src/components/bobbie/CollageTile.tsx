@@ -7,19 +7,25 @@ import { TIMING } from "./photos";
 
 type CollageTileProps = {
   layout: TileLayout;
-  media: TributeMedia;
+  media?: TributeMedia;
   swapToken: number;
 };
 
 export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
   const [visible, setVisible] = useState(false);
-  const [display, setDisplay] = useState(media);
+  const [display, setDisplay] = useState<TributeMedia | undefined>(media);
   const [kbKey, setKbKey] = useState(0);
   const pendingRef = useRef<TributeMedia | null>(null);
   const firstPaint = useRef(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
+    if (!media) {
+      setDisplay(undefined);
+      setVisible(false);
+      return;
+    }
+
     if (firstPaint.current) {
       firstPaint.current = false;
       setDisplay(media);
@@ -43,13 +49,29 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || display.kind !== "video") return;
+    if (!video || !display || display.kind !== "video") return;
     video.muted = true;
     video.playsInline = true;
     void video.play().catch(() => {
       /* autoplay may wait for gesture; muted loops usually succeed */
     });
   }, [display, kbKey]);
+
+  if (!display) {
+    return (
+      <article
+        className="bobbie-tile"
+        data-slot={layout.id}
+        style={{
+          top: layout.top,
+          left: layout.left,
+          width: layout.width,
+          height: layout.height,
+          zIndex: layout.z,
+        }}
+      />
+    );
+  }
 
   return (
     <article

@@ -176,6 +176,36 @@
   user-select: none;
 }
 
+.bobbie-status {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-content: center;
+  gap: 0.75rem;
+  padding: 2rem;
+  text-align: center;
+  color: rgba(245, 232, 210, 0.88);
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.bobbie-status p {
+  margin: 0;
+  max-width: 28rem;
+}
+
+.bobbie-status code {
+  font-size: 0.85em;
+  color: rgba(232, 194, 122, 0.95);
+}
+
+.bobbie-status-error {
+  color: rgba(245, 232, 210, 0.92);
+}
+
 .bobbie-chrome {
   position: absolute;
   right: 1.25rem;
