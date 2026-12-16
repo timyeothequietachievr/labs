@@ -21,21 +21,29 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
     return () => window.clearTimeout(t);
   }, [open]);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   function handleClose() {
     setSubmitted(false);
     setName("");
     setMessage("");
-    onClose();
+    onCloseRef.current();
   }
 
   useEffect(() => {
     if (!open) return;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") handleClose();
+      if (event.key === "Escape") {
+        setSubmitted(false);
+        setName("");
+        setMessage("");
+        onCloseRef.current();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
