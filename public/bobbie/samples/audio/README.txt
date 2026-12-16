@@ -1,10 +1,8 @@
 Bobbie ambient audio (local only)
 
-Desired track: https://www.youtube.com/watch?v=VaDkTC3xSVY
+Source (Tim): /Users/ymmit/Downloads/bobbie tribute/Calling All Angels.m4a
+Served as: audio/ambient.m4a (manifest ambientAudio)
 
-Drop your licensed/local copy here as:
-  ambient.mp3
-  (or ambient.m4a — then update manifest.json ambientAudio)
-
-Do not yt-dlp / scrape YouTube. The collage player reads ambientAudio from
-manifest.json and soft-fades mute/unmute without restarting.
+Player: starts on load (or after first gesture), loops forever,
+mute fades volume to 0 without pausing, unmute fades back from
+the current position (never restarts the track).
