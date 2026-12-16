@@ -1,14 +1,10 @@
 /**
  * Bobbie tribute media manifest.
  *
- * Real samples only:
- * 1. Drop web-ready files under `public/bobbie/samples/`
- * 2. Publish `public/bobbie/samples/manifest.json` (see manifest.example.json)
- * 3. On load, the collage uses that pack — never Unsplash/Picsum/stock fallbacks.
- *
- * Accepted ingest (later / local pack): stills `.heic` `.jpeg` `.jpg` `.png`,
- * plus movie/video clips. HEIC must be converted to JPEG/WebP before serving —
- * browsers poorly support HEIC.
+ * Local: drop web-ready files under `public/bobbie/samples/` + manifest.json.
+ * Remote (R2 later): set NEXT_PUBLIC_BOBBIE_MEDIA_BASE (and optional
+ * NEXT_PUBLIC_BOBBIE_MANIFEST_URL). Relative `file` paths resolve against that base.
+ * Never fall back to Unsplash/Picsum/stock.
  */
 
 export type TributeMediaKind = "image" | "video";
@@ -27,15 +23,20 @@ export type TributeMedia = {
   focusY?: number;
 };
 
-/** Entries as written in public/bobbie/samples/manifest.json */
+/** Entries as written in public/bobbie/samples/manifest.json (or remote). */
 export type SampleManifestFile = {
   version?: number;
-  /** Optional ambient track under /bobbie/samples/ (e.g. audio/ambient.mp3) */
+  /**
+   * Optional CDN / R2 origin for relative `file` paths.
+   * Falls back to NEXT_PUBLIC_BOBBIE_MEDIA_BASE, then `/bobbie/samples`.
+   */
+  mediaBase?: string;
+  /** Optional ambient track (relative to mediaBase, or absolute URL) */
   ambientAudio?: string;
   items: Array<{
     id: string;
     kind: TributeMediaKind;
-    /** Filename or path relative to /bobbie/samples/ */
+    /** Filename/path relative to mediaBase, or absolute https URL */
     file: string;
     alt?: string;
     orientation?: "portrait" | "landscape";
@@ -47,17 +48,42 @@ export type SampleManifestFile = {
   }>;
 };
 
-/** Public folder base for the local / Tim sample pack. */
-export const BOBBIE_SAMPLES_BASE = "/bobbie/samples";
+/** Default local public folder when no env / manifest mediaBase is set. */
+export const LOCAL_SAMPLES_BASE = "/bobbie/samples";
 
-export const SAMPLES_MANIFEST_URL = `${BOBBIE_SAMPLES_BASE}/manifest.json`;
+/** Default ambient relative path (prefer .m4a when present). */
+export const AMBIENT_AUDIO_RELATIVE = "audio/ambient.m4a";
 
-/** Default ambient path Tim can drop a local file into. */
-export const AMBIENT_AUDIO_RELATIVE = "audio/ambient.mp3";
+function trimSlash(s: string) {
+  return s.replace(/\/+$/, "");
+}
 
-export function sampleSrc(relativePath: string): string {
-  const clean = relativePath.replace(/^\/+/, "");
-  return `${BOBBIE_SAMPLES_BASE}/${clean}`;
+/** Resolved media origin for relative paths (env wins over default local). */
+export function getMediaBase(manifestBase?: string): string {
+  const fromManifest = manifestBase?.trim();
+  if (fromManifest) return trimSlash(fromManifest);
+  const fromEnv = process.env.NEXT_PUBLIC_BOBBIE_MEDIA_BASE?.trim();
+  if (fromEnv) return trimSlash(fromEnv);
+  return LOCAL_SAMPLES_BASE;
+}
+
+export function getManifestUrl(): string {
+  const fromEnv = process.env.NEXT_PUBLIC_BOBBIE_MANIFEST_URL?.trim();
+  if (fromEnv) return fromEnv;
+  return `${getMediaBase()}/manifest.json`;
+}
+
+/** @deprecated Use getMediaBase() / LOCAL_SAMPLES_BASE */
+export const BOBBIE_SAMPLES_BASE = LOCAL_SAMPLES_BASE;
+
+/** @deprecated Use getManifestUrl() */
+export const SAMPLES_MANIFEST_URL = `${LOCAL_SAMPLES_BASE}/manifest.json`;
+
+export function sampleSrc(relativePath: string, mediaBase?: string): string {
+  const clean = relativePath.trim();
+  if (/^https?:\/\//i.test(clean)) return clean;
+  const base = getMediaBase(mediaBase);
+  return `${base}/${clean.replace(/^\/+/, "")}`;
 }
 
 function clamp01(n: number | undefined, fallback: number): number {
@@ -67,30 +93,32 @@ function clamp01(n: number | undefined, fallback: number): number {
 
 export function resolveSampleManifest(
   raw: SampleManifestFile,
-): { items: TributeMedia[]; ambientAudio?: string } {
+): { items: TributeMedia[]; ambientAudio?: string; mediaBase: string } {
+  const mediaBase = getMediaBase(raw.mediaBase);
   const items = (raw.items ?? [])
     .filter((item) => item?.file && item?.id && item?.kind)
     .map((item) => ({
       id: item.id,
       kind: item.kind,
-      src: sampleSrc(item.file),
+      src: sampleSrc(item.file, mediaBase),
       alt: item.alt ?? item.id,
       orientation: item.orientation ?? "landscape",
-      poster: item.poster ? sampleSrc(item.poster) : undefined,
+      poster: item.poster ? sampleSrc(item.poster, mediaBase) : undefined,
       focusX: clamp01(item.focusX, 0.5),
-      focusY: clamp01(item.focusY, 0.42),
+      focusY: clamp01(item.focusY, 0.38),
     }));
 
   const ambientRelative = raw.ambientAudio?.trim() || AMBIENT_AUDIO_RELATIVE;
 
   return {
     items,
-    ambientAudio: sampleSrc(ambientRelative),
+    ambientAudio: sampleSrc(ambientRelative, mediaBase),
+    mediaBase,
   };
 }
 
 /**
- * Empty until `public/bobbie/samples/manifest.json` loads.
+ * Empty until a samples manifest loads.
  * Intentionally no CDN / Unsplash / Picsum placeholders.
  */
 export const MEDIA_POOL: TributeMedia[] = [];
@@ -98,19 +126,23 @@ export const MEDIA_POOL: TributeMedia[] = [];
 export async function loadSampleManifest(): Promise<{
   items: TributeMedia[];
   ambientAudio?: string;
+  mediaBase: string;
 } | null> {
   try {
-    const res = await fetch(SAMPLES_MANIFEST_URL, { cache: "no-store" });
+    const res = await fetch(getManifestUrl(), { cache: "no-store" });
     if (!res.ok) return null;
     const raw = (await res.json()) as SampleManifestFile;
     const resolved = resolveSampleManifest(raw);
     if (!resolved.items.length) return null;
 
-    // Only wire ambient if the local file actually exists (placeholder until Tim drops it).
+    // Only wire ambient if the file actually exists (local or remote).
     let ambientAudio = resolved.ambientAudio;
     if (ambientAudio) {
       try {
-        const probe = await fetch(ambientAudio, { method: "HEAD", cache: "no-store" });
+        const probe = await fetch(ambientAudio, {
+          method: "HEAD",
+          cache: "no-store",
+        });
         if (!probe.ok) ambientAudio = undefined;
       } catch {
         ambientAudio = undefined;

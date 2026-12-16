@@ -143,21 +143,21 @@ export function BobbieTribute() {
     };
   }, [loadState]);
 
-  // 120s circular countdown → auto full refresh; manual Refresh resets via refreshEpoch.
+  // 120s circular countdown (full → empty) → auto full refresh; manual Refresh resets.
   useEffect(() => {
     if (loadState !== "ready") return;
 
     let cancelled = false;
     const started = performance.now();
-    setRingProgress(0);
+    setRingProgress(1);
     let raf = 0;
 
     const tick = () => {
       if (cancelled) return;
       const elapsed = performance.now() - started;
-      const p = Math.min(1, elapsed / TIMING.fullRefreshMs);
-      setRingProgress(p);
-      if (p >= 1) {
+      const remaining = Math.max(0, 1 - elapsed / TIMING.fullRefreshMs);
+      setRingProgress(remaining);
+      if (remaining <= 0) {
         refreshAll();
         return;
       }
@@ -173,6 +173,7 @@ export function BobbieTribute() {
 
   const ringRadius = 22;
   const ringCircumference = 2 * Math.PI * ringRadius;
+  // dashoffset 0 = full ring; circumference = empty — depletes as remaining falls.
   const ringOffset = ringCircumference * (1 - ringProgress);
 
   return (

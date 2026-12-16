@@ -74,18 +74,25 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
   }
 
   const focus = objectPosition(display);
+  const focusStyle = {
+    objectFit: "cover" as const,
+    objectPosition: focus,
+  };
 
   return (
     <article
       className="bobbie-tile"
       data-slot={layout.id}
       data-kind={display.kind}
+      data-focus={focus}
       style={{
         top: layout.top,
         left: layout.left,
         width: layout.width,
         height: layout.height,
         zIndex: layout.z,
+        // CSS var backup for img/video descendants if Next strips inline on wrapper
+        ["--bobbie-focus" as string]: focus,
       }}
       aria-label={display.alt}
     >
@@ -106,7 +113,7 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
               autoPlay
               preload="metadata"
               aria-label={display.alt}
-              style={{ objectPosition: focus }}
+              style={focusStyle}
             />
           ) : (
             <Image
@@ -116,7 +123,7 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
               sizes="(max-width: 720px) 50vw, 35vw"
               className="bobbie-tile-media"
               priority={layout.id === "t5"}
-              style={{ objectPosition: focus }}
+              style={focusStyle}
             />
           )}
         </div>

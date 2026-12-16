@@ -6,9 +6,12 @@ export type {
 
 export {
   BOBBIE_SAMPLES_BASE,
+  LOCAL_SAMPLES_BASE,
   SAMPLES_MANIFEST_URL,
   AMBIENT_AUDIO_RELATIVE,
   MEDIA_POOL,
+  getMediaBase,
+  getManifestUrl,
   sampleSrc,
   resolveSampleManifest,
   loadSampleManifest,

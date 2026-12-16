@@ -42,3 +42,13 @@ next-env.d.ts
 # Job Search local data
 .data/
 .env*.local
+
+# Bobbie tribute — private media binaries (local / R2 later; do not push to public GitHub)
+public/bobbie/samples/**/*.jpg
+public/bobbie/samples/**/*.jpeg
+public/bobbie/samples/**/*.png
+public/bobbie/samples/**/*.mp4
+public/bobbie/samples/**/*.m4a
+public/bobbie/samples/**/*.mp3
+public/bobbie/samples/**/*.mov
+public/bobbie/samples/**/*.webm

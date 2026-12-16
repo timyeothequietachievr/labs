@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "ambientAudio": "audio/ambient.m4a",
   "items": [
     {
@@ -8,8 +8,8 @@
       "file": "bobbie-01.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.6187,
-      "focusY": 0.2563
+      "focusX": 0.5345,
+      "focusY": 0.4076
     },
     {
       "id": "bobbie-02",
@@ -17,8 +17,8 @@
       "file": "bobbie-02.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.5702,
-      "focusY": 0.4715
+      "focusX": 0.4725,
+      "focusY": 0.5719
     },
     {
       "id": "bobbie-03",
@@ -26,8 +26,8 @@
       "file": "bobbie-03.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.1618,
-      "focusY": 0.3971
+      "focusX": 0.286,
+      "focusY": 0.4833
     },
     {
       "id": "bobbie-04",
@@ -35,8 +35,8 @@
       "file": "bobbie-04.jpg",
       "alt": "Bobbie portrait",
       "orientation": "portrait",
-      "focusX": 0.5015,
-      "focusY": 0.4984
+      "focusX": 0.5012,
+      "focusY": 0.4373
     },
     {
       "id": "bobbie-05",
@@ -44,8 +44,8 @@
       "file": "bobbie-05.jpg",
       "alt": "Bobbie square still",
       "orientation": "landscape",
-      "focusX": 0.2593,
-      "focusY": 0.4452
+      "focusX": 0.3156,
+      "focusY": 0.4567
     },
     {
       "id": "bobbie-07",
@@ -53,8 +53,8 @@
       "file": "bobbie-07.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.4309,
-      "focusY": 0.4008
+      "focusX": 0.4475,
+      "focusY": 0.3539
     },
     {
       "id": "bobbie-08",
@@ -62,8 +62,8 @@
       "file": "bobbie-08.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.3542,
-      "focusY": 0.3946
+      "focusX": 0.4855,
+      "focusY": 0.5691
     },
     {
       "id": "bobbie-09",
@@ -71,8 +71,8 @@
       "file": "bobbie-09.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.6102,
-      "focusY": 0.2148
+      "focusX": 0.5081,
+      "focusY": 0.3494
     },
     {
       "id": "bobbie-10",
@@ -80,8 +80,8 @@
       "file": "bobbie-10.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.2902,
-      "focusY": 0.2449
+      "focusX": 0.422,
+      "focusY": 0.3705
     },
     {
       "id": "bobbie-11",
@@ -89,8 +89,8 @@
       "file": "bobbie-11.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.4403,
-      "focusY": 0.4736
+      "focusX": 0.5197,
+      "focusY": 0.5677
     },
     {
       "id": "bobbie-12",
@@ -98,8 +98,8 @@
       "file": "bobbie-12.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.4592,
-      "focusY": 0.3455
+      "focusX": 0.4855,
+      "focusY": 0.4955
     },
     {
       "id": "bobbie-13",
@@ -107,8 +107,8 @@
       "file": "bobbie-13.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.213,
-      "focusY": 0.5038
+      "focusX": 0.3611,
+      "focusY": 0.4952
     },
     {
       "id": "bobbie-14",
@@ -116,8 +116,8 @@
       "file": "bobbie-14.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.3594,
-      "focusY": 0.641
+      "focusX": 0.4224,
+      "focusY": 0.6053
     },
     {
       "id": "bobbie-15",
@@ -125,8 +125,8 @@
       "file": "bobbie-15.jpg",
       "alt": "Bobbie landscape",
       "orientation": "landscape",
-      "focusX": 0.3117,
-      "focusY": 0.3165
+      "focusX": 0.436,
+      "focusY": 0.459
     },
     {
       "id": "clip-01",
@@ -135,8 +135,8 @@
       "poster": "clips/clip-01-poster.jpg",
       "alt": "Muted Bobbie clip",
       "orientation": "portrait",
-      "focusX": 0.5199,
-      "focusY": 0.4913
+      "focusX": 0.5073,
+      "focusY": 0.3985
     },
     {
       "id": "clip-02",
@@ -145,8 +145,8 @@
       "poster": "clips/clip-02-poster.jpg",
       "alt": "Muted Bobbie clip",
       "orientation": "landscape",
-      "focusX": 0.4689,
-      "focusY": 0.4754
+      "focusX": 0.3991,
+      "focusY": 0.4128
     }
   ]
 }
