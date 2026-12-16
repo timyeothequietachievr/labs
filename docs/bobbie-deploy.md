@@ -1,7 +1,9 @@
 # Bobbie tribute — deploy notes
 
-Private repo: `timyeothequietachievr/bobbie-tribute`  
-App path: `/bobbie` (root redirects there on this project).
+Private repo: https://github.com/timyeothequietachievr/bobbie-tribute  
+Vercel project: `bobbie-tribute`  
+Production: https://bobbie-tribute.vercel.app/bobbie  
+App path: `/bobbie` (Vercel route redirects `/` → `/bobbie`).
 
 ## Env (Vercel)
 
@@ -10,21 +12,31 @@ Required for comments:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
-Optional media (R2 / CDN):
+Media (set on project):
 
-- `NEXT_PUBLIC_BOBBIE_MEDIA_BASE` — public base URL for photos/audio (no trailing slash)
-- `NEXT_PUBLIC_BOBBIE_MANIFEST_URL` — optional remote `manifest.json`
+- `NEXT_PUBLIC_BOBBIE_MEDIA_BASE` = `https://bobbie-media.tim-e9e.workers.dev/samples`
+- `CLOUDFLARE_ACCOUNT_ID` = `e9e84154e058d46a8674d840156f6e06`
+- `R2_BUCKET` = `bobbie-tribute`
+
+Optional later:
+
+- `NEXT_PUBLIC_BOBBIE_MANIFEST_URL`
+- `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_ENDPOINT` — for server-signed URLs or CLI uploads of the full-quality ambient track
 
 ## Media / R2
 
-Photo and audio binaries are **not** in git (see `.gitignore` under `public/bobbie/samples`).
+Bucket **`bobbie-tribute`** is **private** (no public `r2.dev`). Objects live under prefix `samples/`.
 
-Without R2 (or another host) and `NEXT_PUBLIC_BOBBIE_MEDIA_BASE`:
+A Worker `bobbie-media` binds that bucket and serves `GET /samples/*` with CORS — that is the public media origin used by Vercel. Binaries are **not** in git.
 
-- Local: samples on disk under `public/bobbie/samples/` work.
-- Vercel preview/production: collage/audio **will not show** until media is uploaded to a private/public bucket and the env base (or signed URLs) is wired.
+### Upload status
 
-Production needs R2 (or equivalent) before Squarespace goes live. Signed URLs can come later if the bucket stays private.
+20 objects under `samples/` (stills, clips, posters, `manifest.json`, ambient).
+
+Ambient on R2 is a **64 kbps AAC** copy. The local Tim-edited `ambient.m4a` (~3.9 MB) exceeded the Cloudflare MCP upload size cap; Wrangler was not logged in and `.env.local` had no R2 S3 keys. To replace with the full local file:
+
+1. Put R2 API token keys in [`.env.local`](file:///Users/ymmit/Projects/labs/.env.local), or run `npx wrangler login` (Node ≥ 22), then
+2. `npx wrangler r2 object put bobbie-tribute/samples/audio/ambient.m4a --file=public/bobbie/samples/audio/ambient.m4a --remote`
 
 ## Squarespace CNAME
 
@@ -32,4 +44,4 @@ Point the Squarespace custom domain CNAME to:
 
 - `cname.vercel-dns.com`
 
-(or the project-specific target shown under Vercel → Project → Domains after you add the domain).
+(or the project-specific target under Vercel → Project → Domains after you add the domain).
