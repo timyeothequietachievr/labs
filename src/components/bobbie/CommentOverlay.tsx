@@ -1,29 +1,52 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { addComment } from "./comments-store";
 
 type CommentOverlayProps = {
   open: boolean;
   onClose: () => void;
+  onSubmitted?: () => void;
 };
 
-export function CommentOverlay({ open, onClose }: CommentOverlayProps) {
+export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayProps) {
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const nameRef = useRef<HTMLInputElement | null>(null);
 
-  if (!open) return null;
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSubmitted(true);
-  }
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => nameRef.current?.focus(), 80);
+    return () => window.clearTimeout(t);
+  }, [open]);
 
   function handleClose() {
     setSubmitted(false);
     setName("");
     setMessage("");
     onClose();
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") handleClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextName = name.trim();
+    const nextMessage = message.trim();
+    if (!nextName || !nextMessage) return;
+    addComment({ name: nextName, message: nextMessage });
+    setSubmitted(true);
+    onSubmitted?.();
   }
 
   return (
@@ -38,11 +61,11 @@ export function CommentOverlay({ open, onClose }: CommentOverlayProps) {
     >
       <div className="bobbie-overlay-panel">
         <h2 id="bobbie-comment-title">Leave a comment</h2>
-        <p>A quiet place for a note — storage comes later.</p>
+        <p>A quiet place for a note.</p>
 
         {submitted ? (
           <>
-            <p className="bobbie-thanks">Thank you. Comments will be saved soon.</p>
+            <p className="bobbie-thanks">Thank you — your note is saved on this device.</p>
             <div className="bobbie-overlay-actions">
               <button type="button" className="bobbie-btn bobbie-btn-primary" onClick={handleClose}>
                 Close
@@ -54,6 +77,7 @@ export function CommentOverlay({ open, onClose }: CommentOverlayProps) {
             <div className="bobbie-field">
               <label htmlFor="bobbie-comment-name">Your name</label>
               <input
+                ref={nameRef}
                 id="bobbie-comment-name"
                 name="name"
                 autoComplete="name"

@@ -1,110 +1,132 @@
 {
-  "version": 1,
+  "version": 2,
+  "ambientAudio": "audio/ambient.mp3",
   "items": [
     {
       "id": "bobbie-01",
       "kind": "image",
       "file": "bobbie-01.jpg",
       "alt": "Bobbie portrait",
-      "orientation": "portrait"
+      "orientation": "portrait",
+      "focusX": 0.6187,
+      "focusY": 0.2563
     },
     {
       "id": "bobbie-02",
       "kind": "image",
       "file": "bobbie-02.jpg",
       "alt": "Bobbie portrait",
-      "orientation": "portrait"
+      "orientation": "portrait",
+      "focusX": 0.5702,
+      "focusY": 0.4715
     },
     {
       "id": "bobbie-03",
       "kind": "image",
       "file": "bobbie-03.jpg",
       "alt": "Bobbie portrait",
-      "orientation": "portrait"
+      "orientation": "portrait",
+      "focusX": 0.1618,
+      "focusY": 0.3971
     },
     {
       "id": "bobbie-04",
       "kind": "image",
       "file": "bobbie-04.jpg",
       "alt": "Bobbie portrait",
-      "orientation": "portrait"
+      "orientation": "portrait",
+      "focusX": 0.5015,
+      "focusY": 0.4984
     },
     {
       "id": "bobbie-05",
       "kind": "image",
       "file": "bobbie-05.jpg",
       "alt": "Bobbie square still",
-      "orientation": "landscape"
-    },
-    {
-      "id": "bobbie-06",
-      "kind": "image",
-      "file": "bobbie-06.jpg",
-      "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.2593,
+      "focusY": 0.4452
     },
     {
       "id": "bobbie-07",
       "kind": "image",
       "file": "bobbie-07.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.4309,
+      "focusY": 0.4008
     },
     {
       "id": "bobbie-08",
       "kind": "image",
       "file": "bobbie-08.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.3542,
+      "focusY": 0.3946
     },
     {
       "id": "bobbie-09",
       "kind": "image",
       "file": "bobbie-09.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.6102,
+      "focusY": 0.2148
     },
     {
       "id": "bobbie-10",
       "kind": "image",
       "file": "bobbie-10.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.2902,
+      "focusY": 0.2449
     },
     {
       "id": "bobbie-11",
       "kind": "image",
       "file": "bobbie-11.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.4403,
+      "focusY": 0.4736
     },
     {
       "id": "bobbie-12",
       "kind": "image",
       "file": "bobbie-12.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.4592,
+      "focusY": 0.3455
     },
     {
       "id": "bobbie-13",
       "kind": "image",
       "file": "bobbie-13.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.213,
+      "focusY": 0.5038
     },
     {
       "id": "bobbie-14",
       "kind": "image",
       "file": "bobbie-14.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.3594,
+      "focusY": 0.641
     },
     {
       "id": "bobbie-15",
       "kind": "image",
       "file": "bobbie-15.jpg",
       "alt": "Bobbie landscape",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.3117,
+      "focusY": 0.3165
     },
     {
       "id": "clip-01",
@@ -112,7 +134,9 @@
       "file": "clips/clip-01.mp4",
       "poster": "clips/clip-01-poster.jpg",
       "alt": "Muted Bobbie clip",
-      "orientation": "portrait"
+      "orientation": "portrait",
+      "focusX": 0.5199,
+      "focusY": 0.4913
     },
     {
       "id": "clip-02",
@@ -120,7 +144,9 @@
       "file": "clips/clip-02.mp4",
       "poster": "clips/clip-02-poster.jpg",
       "alt": "Muted Bobbie clip",
-      "orientation": "landscape"
+      "orientation": "landscape",
+      "focusX": 0.4689,
+      "focusY": 0.4754
     }
   ]
 }

@@ -30,7 +30,10 @@ function rampVolume(
   cancelRef.id = requestAnimationFrame(tick);
 }
 
-/** Plays only when a samples-manifest ambient track is provided — no stock CDN audio. */
+/**
+ * Local ambient only (manifest ambientAudio).
+ * Mute fades volume to 0 but keeps playback; unmute fades back from current position.
+ */
 export function useAmbientAudio(src?: string) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rampRef = useRef<{ id: number | null }>({ id: null });
@@ -38,23 +41,36 @@ export function useAmbientAudio(src?: string) {
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const [needsGesture, setNeedsGesture] = useState(false);
+  const [missing, setMissing] = useState(false);
 
   useEffect(() => {
     if (!src) {
       setNeedsGesture(false);
+      setMissing(true);
       return;
     }
 
+    setMissing(false);
     const audio = new Audio(src);
     audio.loop = true;
     audio.preload = "auto";
-    audio.volume = mutedRef.current ? 0 : TIMING.ambientVolume;
+    // Soft fade-in on first start; stay at 0 if already muted.
+    audio.volume = 0;
     audioRef.current = audio;
 
-    void audio.play().then(
-      () => setNeedsGesture(false),
-      () => setNeedsGesture(true),
-    );
+    const tryPlay = () => {
+      void audio.play().then(
+        () => {
+          setNeedsGesture(false);
+          if (!mutedRef.current) {
+            rampVolume(audio, TIMING.ambientVolume, TIMING.muteFadeMs, rampRef.current);
+          }
+        },
+        () => setNeedsGesture(true),
+      );
+    };
+
+    tryPlay();
 
     return () => {
       if (rampRef.current.id !== null) {
@@ -73,7 +89,12 @@ export function useAmbientAudio(src?: string) {
       const audio = audioRef.current;
       if (!audio) return;
       void audio.play().then(
-        () => setNeedsGesture(false),
+        () => {
+          setNeedsGesture(false);
+          if (!mutedRef.current) {
+            rampVolume(audio, TIMING.ambientVolume, TIMING.muteFadeMs, rampRef.current);
+          }
+        },
         () => {
           /* keep hint until a later gesture works */
         },
@@ -93,6 +114,7 @@ export function useAmbientAudio(src?: string) {
     setMuted((wasMuted) => {
       const nextMuted = !wasMuted;
       if (audio) {
+        // Never pause/restart — only fade volume; playback continues muted.
         rampVolume(
           audio,
           nextMuted ? 0 : TIMING.ambientVolume,
@@ -107,5 +129,5 @@ export function useAmbientAudio(src?: string) {
     });
   }
 
-  return { muted, toggleMute, needsGesture };
+  return { muted, toggleMute, needsGesture, missing };
 }

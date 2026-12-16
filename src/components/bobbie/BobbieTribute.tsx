@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CollageTile } from "./CollageTile";
 import { CommentOverlay } from "./CommentOverlay";
+import { CommentSheet } from "./CommentSheet";
 import {
   TILE_LAYOUTS,
   TIMING,
@@ -15,6 +16,22 @@ import "./bobbie.css";
 
 type LoadState = "loading" | "ready" | "empty";
 
+function ChatBubbleIcon() {
+  return (
+    <svg
+      className="bobbie-chat-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        d="M4.5 4.75h15a1.75 1.75 0 0 1 1.75 1.75v8.5A1.75 1.75 0 0 1 19.5 16.75H12l-4.2 3.15a.75.75 0 0 1-1.2-.6v-2.55H4.5A1.75 1.75 0 0 1 2.75 15V6.5A1.75 1.75 0 0 1 4.5 4.75Z"
+      />
+    </svg>
+  );
+}
+
 export function BobbieTribute() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [pool, setPool] = useState<TributeMedia[]>([]);
@@ -24,13 +41,47 @@ export function BobbieTribute() {
   const [swapTokens, setSwapTokens] = useState(() =>
     TILE_LAYOUTS.map(() => 0),
   );
-  const [commentOpen, setCommentOpen] = useState(false);
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [commentsToken, setCommentsToken] = useState(0);
   const [ambientSrc, setAmbientSrc] = useState<string | undefined>(undefined);
-  const { muted, toggleMute, needsGesture } = useAmbientAudio(ambientSrc);
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const [ringProgress, setRingProgress] = useState(0);
+  const { muted, toggleMute, needsGesture, missing } =
+    useAmbientAudio(ambientSrc);
   const slotsRef = useRef(slots);
   const poolRef = useRef(pool);
   slotsRef.current = slots;
   poolRef.current = pool;
+
+  const overlayOpen = composeOpen || listOpen;
+
+  const refreshAll = useCallback(() => {
+    if (poolRef.current.length === 0) return;
+    const used = new Set<string>();
+    const nextSlots = TILE_LAYOUTS.map(() => {
+      const [picked] = pickMedia(1, used, poolRef.current);
+      if (picked) used.add(picked.id);
+      return picked ?? pickMedia(1, new Set(), poolRef.current)[0];
+    });
+
+    nextSlots.forEach((_, i) => {
+      window.setTimeout(() => {
+        setSlots((prev) => {
+          const copy = [...prev];
+          copy[i] = nextSlots[i];
+          return copy;
+        });
+        setSwapTokens((prev) => {
+          const copy = [...prev];
+          copy[i] += 1;
+          return copy;
+        });
+      }, i * TIMING.refreshStaggerMs);
+    });
+
+    setRefreshEpoch((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -92,30 +143,37 @@ export function BobbieTribute() {
     };
   }, [loadState]);
 
-  function refreshAll() {
-    if (poolRef.current.length === 0) return;
-    const used = new Set<string>();
-    const nextSlots = TILE_LAYOUTS.map(() => {
-      const [picked] = pickMedia(1, used, poolRef.current);
-      if (picked) used.add(picked.id);
-      return picked ?? pickMedia(1, new Set(), poolRef.current)[0];
-    });
+  // 120s circular countdown → auto full refresh; manual Refresh resets via refreshEpoch.
+  useEffect(() => {
+    if (loadState !== "ready") return;
 
-    nextSlots.forEach((_, i) => {
-      window.setTimeout(() => {
-        setSlots((prev) => {
-          const copy = [...prev];
-          copy[i] = nextSlots[i];
-          return copy;
-        });
-        setSwapTokens((prev) => {
-          const copy = [...prev];
-          copy[i] += 1;
-          return copy;
-        });
-      }, i * TIMING.refreshStaggerMs);
-    });
-  }
+    let cancelled = false;
+    const started = performance.now();
+    setRingProgress(0);
+    let raf = 0;
+
+    const tick = () => {
+      if (cancelled) return;
+      const elapsed = performance.now() - started;
+      const p = Math.min(1, elapsed / TIMING.fullRefreshMs);
+      setRingProgress(p);
+      if (p >= 1) {
+        refreshAll();
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [loadState, refreshEpoch, refreshAll]);
+
+  const ringRadius = 22;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - ringProgress);
 
   return (
     <div className="bobbie-shell">
@@ -139,7 +197,7 @@ export function BobbieTribute() {
 
       {loadState === "ready" ? (
         <>
-          <div className="bobbie-collage" aria-hidden={commentOpen}>
+          <div className="bobbie-collage" aria-hidden={overlayOpen}>
             {TILE_LAYOUTS.map((layout, i) => (
               <CollageTile
                 key={layout.id}
@@ -153,31 +211,85 @@ export function BobbieTribute() {
           {needsGesture ? (
             <p className="bobbie-audio-hint">Tap anywhere to start the music</p>
           ) : null}
+          {!needsGesture && missing ? (
+            <p className="bobbie-audio-hint">Add ambient.mp3 to play music</p>
+          ) : null}
 
-          <div className="bobbie-chrome">
+          <div className="bobbie-chrome" aria-hidden={overlayOpen}>
             <button
               type="button"
-              className="bobbie-btn"
+              className="bobbie-btn bobbie-chrome-mute"
               onClick={toggleMute}
               aria-pressed={muted}
             >
               {muted ? "Unmute" : "Mute"}
             </button>
-            <button type="button" className="bobbie-btn" onClick={refreshAll}>
-              Refresh
-            </button>
+
             <button
               type="button"
-              className="bobbie-btn bobbie-btn-primary"
-              onClick={() => setCommentOpen(true)}
+              className="bobbie-refresh"
+              onClick={refreshAll}
+              aria-label="Refresh collage"
             >
-              Leave a comment
+              <svg className="bobbie-refresh-ring" viewBox="0 0 56 56" aria-hidden="true">
+                <circle
+                  className="bobbie-refresh-ring-track"
+                  cx="28"
+                  cy="28"
+                  r={ringRadius}
+                  fill="none"
+                />
+                <circle
+                  className="bobbie-refresh-ring-progress"
+                  cx="28"
+                  cy="28"
+                  r={ringRadius}
+                  fill="none"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 28 28)"
+                />
+              </svg>
+              <span className="bobbie-refresh-label">Refresh</span>
             </button>
+
+            <div className="bobbie-chrome-end">
+              <button
+                type="button"
+                className="bobbie-btn bobbie-btn-primary"
+                onClick={() => {
+                  setListOpen(false);
+                  setComposeOpen(true);
+                }}
+              >
+                Leave a comment
+              </button>
+              <button
+                type="button"
+                className="bobbie-chat"
+                onClick={() => {
+                  setComposeOpen(false);
+                  setListOpen(true);
+                }}
+                aria-label="View all comments"
+              >
+                <ChatBubbleIcon />
+              </button>
+            </div>
           </div>
         </>
       ) : null}
 
-      <CommentOverlay open={commentOpen} onClose={() => setCommentOpen(false)} />
+      <CommentOverlay
+        open={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        onSubmitted={() => setCommentsToken((n) => n + 1)}
+      />
+      <CommentSheet
+        open={listOpen}
+        onClose={() => setListOpen(false)}
+        refreshToken={commentsToken}
+      />
     </div>
   );
 }

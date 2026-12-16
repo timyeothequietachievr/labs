@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { TileLayout, TributeMedia } from "./photos";
-import { TIMING } from "./photos";
+import { TIMING, objectPosition } from "./photos";
 
 type CollageTileProps = {
   layout: TileLayout;
@@ -73,6 +73,8 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
     );
   }
 
+  const focus = objectPosition(display);
+
   return (
     <article
       className="bobbie-tile"
@@ -104,6 +106,7 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
               autoPlay
               preload="metadata"
               aria-label={display.alt}
+              style={{ objectPosition: focus }}
             />
           ) : (
             <Image
@@ -113,6 +116,7 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
               sizes="(max-width: 720px) 50vw, 35vw"
               className="bobbie-tile-media"
               priority={layout.id === "t5"}
+              style={{ objectPosition: focus }}
             />
           )}
         </div>
