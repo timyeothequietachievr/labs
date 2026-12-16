@@ -54,6 +54,8 @@ export const TIMING = {
   kenBurnsSec: 28,
   autoSwapMs: 5200,
   muteFadeMs: 700,
+  /** Song start/end envelope (separate from mute fade). */
+  songFadeMs: 2800,
   refreshStaggerMs: 110,
   ambientVolume: 0.32,
   /** Full collage refresh cadence (manual Refresh also resets this). */
