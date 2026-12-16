@@ -177,7 +177,10 @@ export function BobbieTribute() {
 
   return (
     <div className="bobbie-shell">
-      <h1 className="bobbie-title">Bobbie</h1>
+      <header className="bobbie-brand">
+        <h1 className="bobbie-title">Bobbie</h1>
+        <p className="bobbie-years">2014 - 2026</p>
+      </header>
 
       {loadState === "loading" ? (
         <p className="bobbie-status" role="status">
