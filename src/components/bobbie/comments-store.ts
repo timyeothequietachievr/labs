@@ -3,49 +3,43 @@ export type BobbieComment = {
   name: string;
   message: string;
   createdAt: number;
+  approved?: boolean;
 };
 
-const STORAGE_KEY = "bobbie-tribute-comments-v1";
+type CommentsResponse = {
+  comments?: BobbieComment[];
+  error?: string;
+};
 
-function canUseStorage() {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
-}
+type CreateResponse = {
+  comment?: BobbieComment;
+  error?: string;
+};
 
-export function loadComments(): BobbieComment[] {
-  if (!canUseStorage()) return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as BobbieComment[];
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((c) => c?.id && c?.name && c?.message && typeof c.createdAt === "number")
-      .sort((a, b) => b.createdAt - a.createdAt);
-  } catch {
-    return [];
+export async function loadComments(): Promise<BobbieComment[]> {
+  const res = await fetch("/api/bobbie/comments", { cache: "no-store" });
+  const data = (await res.json()) as CommentsResponse;
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to load comments");
   }
+  return Array.isArray(data.comments) ? data.comments : [];
 }
 
-export function saveComments(comments: BobbieComment[]) {
-  if (!canUseStorage()) return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(comments));
-  } catch {
-    /* quota / private mode — ignore for prototype */
-  }
-}
-
-export function addComment(input: {
+export async function addComment(input: {
   name: string;
   message: string;
-}): BobbieComment[] {
-  const next: BobbieComment = {
-    id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    name: input.name.trim(),
-    message: input.message.trim(),
-    createdAt: Date.now(),
-  };
-  const list = [next, ...loadComments()];
-  saveComments(list);
-  return list;
+}): Promise<BobbieComment> {
+  const res = await fetch("/api/bobbie/comments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: input.name.trim(),
+      message: input.message.trim(),
+    }),
+  });
+  const data = (await res.json()) as CreateResponse;
+  if (!res.ok || !data.comment) {
+    throw new Error(data.error || "Failed to save comment");
+  }
+  return data.comment;
 }

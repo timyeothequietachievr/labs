@@ -13,6 +13,8 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -26,6 +28,8 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
 
   function handleClose() {
     setSubmitted(false);
+    setSaving(false);
+    setError(null);
     setName("");
     setMessage("");
     onCloseRef.current();
@@ -36,6 +40,8 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setSubmitted(false);
+        setSaving(false);
+        setError(null);
         setName("");
         setMessage("");
         onCloseRef.current();
@@ -47,14 +53,22 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
 
   if (!open) return null;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextName = name.trim();
     const nextMessage = message.trim();
-    if (!nextName || !nextMessage) return;
-    addComment({ name: nextName, message: nextMessage });
-    setSubmitted(true);
-    onSubmitted?.();
+    if (!nextName || !nextMessage || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await addComment({ name: nextName, message: nextMessage });
+      setSubmitted(true);
+      onSubmitted?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save comment");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -73,7 +87,7 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
 
         {submitted ? (
           <>
-            <p className="bobbie-thanks">Thank you — your note is saved on this device.</p>
+            <p className="bobbie-thanks">Thank you — your note is saved.</p>
             <div className="bobbie-overlay-actions">
               <button type="button" className="bobbie-btn bobbie-btn-primary" onClick={handleClose}>
                 Close
@@ -92,6 +106,7 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 required
+                disabled={saving}
               />
             </div>
             <div className="bobbie-field">
@@ -102,14 +117,16 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 required
+                disabled={saving}
               />
             </div>
+            {error ? <p className="bobbie-form-error">{error}</p> : null}
             <div className="bobbie-overlay-actions">
-              <button type="button" className="bobbie-btn" onClick={handleClose}>
+              <button type="button" className="bobbie-btn" onClick={handleClose} disabled={saving}>
                 Cancel
               </button>
-              <button type="submit" className="bobbie-btn bobbie-btn-primary">
-                Send
+              <button type="submit" className="bobbie-btn bobbie-btn-primary" disabled={saving}>
+                {saving ? "Sending…" : "Send"}
               </button>
             </div>
           </form>
