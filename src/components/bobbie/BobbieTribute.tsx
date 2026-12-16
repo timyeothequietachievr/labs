@@ -7,6 +7,7 @@ import {
   MEDIA_POOL,
   TILE_LAYOUTS,
   TIMING,
+  loadSampleManifest,
   pickMedia,
   type TributeMedia,
 } from "./photos";
@@ -19,17 +20,33 @@ function ssrSlots(): TributeMedia[] {
 }
 
 export function BobbieTribute() {
+  const [pool, setPool] = useState<TributeMedia[]>(MEDIA_POOL);
   const [slots, setSlots] = useState<TributeMedia[]>(ssrSlots);
   const [swapTokens, setSwapTokens] = useState(() =>
     TILE_LAYOUTS.map(() => 0),
   );
   const [commentOpen, setCommentOpen] = useState(false);
-  const { muted, toggleMute, needsGesture } = useAmbientAudio();
+  const [ambientSrc, setAmbientSrc] = useState<string | undefined>(undefined);
+  const { muted, toggleMute, needsGesture } = useAmbientAudio(ambientSrc);
   const slotsRef = useRef(slots);
+  const poolRef = useRef(pool);
   slotsRef.current = slots;
+  poolRef.current = pool;
 
   useEffect(() => {
-    setSlots(pickMedia(TILE_LAYOUTS.length));
+    let cancelled = false;
+
+    void loadSampleManifest().then((sample) => {
+      if (cancelled) return;
+      const nextPool = sample?.items?.length ? sample.items : MEDIA_POOL;
+      setPool(nextPool);
+      if (sample?.ambientAudio) setAmbientSrc(sample.ambientAudio);
+      setSlots(pickMedia(TILE_LAYOUTS.length, new Set(), nextPool));
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -41,7 +58,7 @@ export function BobbieTribute() {
 
       const current = slotsRef.current;
       const used = new Set(current.map((m) => m.id));
-      const [next] = pickMedia(1, used);
+      const [next] = pickMedia(1, used, poolRef.current);
       if (!next) return;
 
       const target = index % TILE_LAYOUTS.length;
@@ -69,9 +86,9 @@ export function BobbieTribute() {
   function refreshAll() {
     const used = new Set<string>();
     const nextSlots = TILE_LAYOUTS.map(() => {
-      const [picked] = pickMedia(1, used);
+      const [picked] = pickMedia(1, used, poolRef.current);
       if (picked) used.add(picked.id);
-      return picked ?? pickMedia(1)[0];
+      return picked ?? pickMedia(1, new Set(), poolRef.current)[0];
     });
 
     nextSlots.forEach((_, i) => {

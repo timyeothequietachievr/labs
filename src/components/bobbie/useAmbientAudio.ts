@@ -30,17 +30,20 @@ function rampVolume(
   cancelRef.id = requestAnimationFrame(tick);
 }
 
-export function useAmbientAudio() {
+export function useAmbientAudio(srcOverride?: string) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rampRef = useRef<{ id: number | null }>({ id: null });
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
   const [needsGesture, setNeedsGesture] = useState(false);
+  const src = srcOverride ?? AMBIENT_AUDIO_SRC;
 
   useEffect(() => {
-    const audio = new Audio(AMBIENT_AUDIO_SRC);
+    const audio = new Audio(src);
     audio.loop = true;
     audio.preload = "auto";
-    audio.volume = TIMING.ambientVolume;
+    audio.volume = mutedRef.current ? 0 : TIMING.ambientVolume;
     audioRef.current = audio;
 
     void audio.play().then(
@@ -56,7 +59,7 @@ export function useAmbientAudio() {
       audio.src = "";
       audioRef.current = null;
     };
-  }, []);
+  }, [src]);
 
   useEffect(() => {
     if (!needsGesture) return;
