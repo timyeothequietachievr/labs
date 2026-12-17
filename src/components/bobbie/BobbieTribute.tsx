@@ -10,7 +10,9 @@ import {
   TILE_LAYOUTS,
   TIMING,
   loadSampleManifest,
+  orderRefreshIndices,
   pickMedia,
+  pickSwapMedia,
   type TileLayout,
   type TributeMedia,
 } from "./photos";
@@ -81,26 +83,28 @@ export function BobbieTribute() {
   const refreshAll = useCallback(() => {
     if (poolRef.current.length === 0) return;
     const currentLayouts = layoutsRef.current;
-    const used = new Set<string>();
-    const nextSlots = currentLayouts.map(() => {
-      const [picked] = pickMedia(1, used, poolRef.current);
-      if (picked) used.add(picked.id);
-      return picked ?? pickMedia(1, new Set(), poolRef.current)[0];
-    });
+    // Cap videos in the new pack (prefer Live clips, rest stills).
+    const nextSlots = pickMedia(
+      currentLayouts.length,
+      new Set(),
+      poolRef.current,
+    );
+    // Shed videos before introducing new ones so stagger stays near the cap.
+    const order = orderRefreshIndices(slotsRef.current, nextSlots);
 
-    nextSlots.forEach((_, i) => {
+    order.forEach((slotIndex, step) => {
       window.setTimeout(() => {
         setSlots((prev) => {
           const copy = [...prev];
-          copy[i] = nextSlots[i];
+          copy[slotIndex] = nextSlots[slotIndex];
           return copy;
         });
         setSwapTokens((prev) => {
           const copy = [...prev];
-          copy[i] += 1;
+          copy[slotIndex] += 1;
           return copy;
         });
-      }, i * TIMING.refreshStaggerMs);
+      }, step * TIMING.refreshStaggerMs);
     });
 
     setRefreshEpoch((n) => n + 1);
@@ -148,14 +152,11 @@ export function BobbieTribute() {
       if (cancelled) return;
 
       const current = slotsRef.current;
-      const used = new Set(
-        current.filter(Boolean).map((m) => (m as TributeMedia).id),
-      );
-      const [next] = pickMedia(1, used, poolRef.current);
-      if (!next) return;
-
       const target = index % layoutsRef.current.length;
       index += 1;
+
+      const next = pickSwapMedia(current, target, poolRef.current);
+      if (!next) return;
 
       setSlots((prev) => {
         const copy = [...prev];
