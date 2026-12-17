@@ -6,12 +6,15 @@ import { TIMING } from "./photos";
 type RampTarget = "mute" | "envelope";
 
 /**
- * Dual-gain model:
- * - muteGain: 1 → 0 on Mute (playback continues; unmute restores)
- * - envelope: song fade-in/out each loop
- * effective volume = ambientVolume * muteGain * envelope
+ * Dual-gain via Web Audio GainNodes (required on iOS — HTMLAudioElement.volume
+ * is often ignored / ineffective for mute toggles after unlock).
+ * effective = ambientVolume * muteGain * envelope
  */
-function makeVolumeController(audio: HTMLAudioElement) {
+function makeWebAudioController(
+  audio: HTMLAudioElement,
+  ctx: AudioContext,
+  master: GainNode,
+) {
   let muteGain = 1;
   let envelope = 0;
   let muteRampId: number | null = null;
@@ -19,7 +22,7 @@ function makeVolumeController(audio: HTMLAudioElement) {
 
   const apply = () => {
     const next = TIMING.ambientVolume * muteGain * envelope;
-    audio.volume = Math.min(1, Math.max(0, next));
+    master.gain.value = Math.min(1, Math.max(0, next));
   };
 
   const cancel = (which: RampTarget) => {
@@ -44,7 +47,7 @@ function makeVolumeController(audio: HTMLAudioElement) {
     const start = performance.now();
 
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs);
+      const t = Math.min(1, (now - start) / Math.max(1, durationMs));
       const value = from + (to - from) * t;
       if (which === "mute") muteGain = value;
       else envelope = value;
@@ -67,6 +70,7 @@ function makeVolumeController(audio: HTMLAudioElement) {
 
   return {
     apply,
+    ctx,
     setMuteGainInstant(v: number) {
       cancel("mute");
       muteGain = v;
@@ -89,22 +93,34 @@ function makeVolumeController(audio: HTMLAudioElement) {
     get envelope() {
       return envelope;
     },
+    async unlock() {
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+    },
     dispose() {
       cancel("mute");
       cancel("envelope");
+      try {
+        void ctx.close();
+      } catch {
+        /* already closed */
+      }
     },
   };
 }
 
-type VolumeController = ReturnType<typeof makeVolumeController>;
+type VolumeController = ReturnType<typeof makeWebAudioController>;
 
 /**
  * Local ambient only (manifest ambientAudio).
- * Mute fades volume without pausing; song fades in/out around each loop.
+ * Mute fades gain without pausing; song fades in/out around each loop.
+ * Uses Web Audio so mute/unmute works on iOS Safari / mobile Chrome.
  */
 export function useAmbientAudio(src?: string) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const volRef = useRef<VolumeController | null>(null);
+  const unlockedRef = useRef(false);
   const fadingOutRef = useRef(false);
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(muted);
@@ -121,14 +137,32 @@ export function useAmbientAudio(src?: string) {
 
     setMissing(false);
     fadingOutRef.current = false;
+    unlockedRef.current = false;
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) {
+      setMissing(true);
+      return;
+    }
 
     const audio = new Audio(src);
-    // Manual loop so we can fade out before restart and fade in again.
     audio.loop = false;
     audio.preload = "auto";
-    audio.volume = 0;
+    audio.crossOrigin = "anonymous";
+    // Keep element volume at 1 — gain is driven by Web Audio master.
+    audio.volume = 1;
 
-    const vol = makeVolumeController(audio);
+    const ctx = new AudioCtx();
+    const master = ctx.createGain();
+    master.gain.value = 0;
+    const source = ctx.createMediaElementSource(audio);
+    source.connect(master);
+    master.connect(ctx.destination);
+
+    const vol = makeWebAudioController(audio, ctx, master);
     vol.setMuteGainInstant(mutedRef.current ? 0 : 1);
     vol.setEnvelopeInstant(0);
     volRef.current = vol;
@@ -140,7 +174,6 @@ export function useAmbientAudio(src?: string) {
       if (!mutedRef.current) {
         vol.rampEnvelope(1, TIMING.songFadeMs);
       } else {
-        // Stay silent while muted, but envelope ready for unmute mid-track.
         vol.setEnvelopeInstant(1);
       }
     };
@@ -178,17 +211,19 @@ export function useAmbientAudio(src?: string) {
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("ended", onEnded);
 
-    const tryPlay = () => {
-      void audio.play().then(
-        () => {
-          setNeedsGesture(false);
-          fadeIn();
-        },
-        () => setNeedsGesture(true),
-      );
+    const tryPlay = async () => {
+      try {
+        await vol.unlock();
+        await audio.play();
+        unlockedRef.current = true;
+        setNeedsGesture(false);
+        fadeIn();
+      } catch {
+        setNeedsGesture(true);
+      }
     };
 
-    tryPlay();
+    void tryPlay();
 
     return () => {
       audio.removeEventListener("timeupdate", onTimeUpdate);
@@ -204,47 +239,68 @@ export function useAmbientAudio(src?: string) {
   useEffect(() => {
     if (!needsGesture) return;
 
-    const start = () => {
+    const start = async () => {
       const audio = audioRef.current;
       const vol = volRef.current;
       if (!audio || !vol) return;
-      void audio.play().then(
-        () => {
-          setNeedsGesture(false);
-          fadingOutRef.current = false;
-          vol.setEnvelopeInstant(0);
-          if (!mutedRef.current) {
-            vol.rampEnvelope(1, TIMING.songFadeMs);
-          } else {
-            vol.setEnvelopeInstant(1);
-          }
-        },
-        () => {
-          /* keep hint until a later gesture works */
-        },
-      );
+      try {
+        await vol.unlock();
+        await audio.play();
+        unlockedRef.current = true;
+        setNeedsGesture(false);
+        fadingOutRef.current = false;
+        vol.setEnvelopeInstant(0);
+        if (!mutedRef.current) {
+          vol.rampEnvelope(1, TIMING.songFadeMs);
+        } else {
+          vol.setEnvelopeInstant(1);
+        }
+      } catch {
+        /* keep hint until a later gesture works */
+      }
     };
 
-    window.addEventListener("pointerdown", start);
+    // Capture phase so Mute / Refresh taps also unlock audio on first interaction.
+    window.addEventListener("pointerdown", start, { capture: true });
+    window.addEventListener("touchend", start, { capture: true });
     window.addEventListener("keydown", start);
     return () => {
-      window.removeEventListener("pointerdown", start);
+      window.removeEventListener("pointerdown", start, {
+        capture: true,
+      } as EventListenerOptions);
+      window.removeEventListener("touchend", start, {
+        capture: true,
+      } as EventListenerOptions);
       window.removeEventListener("keydown", start);
     };
   }, [needsGesture]);
 
-  function toggleMute() {
+  async function toggleMute() {
     const audio = audioRef.current;
     const vol = volRef.current;
+    if (!vol) return;
+
+    // Unlock AudioContext + element on the same user gesture (mobile mute fix).
+    try {
+      await vol.unlock();
+      if (audio?.paused) {
+        await audio.play();
+        unlockedRef.current = true;
+        setNeedsGesture(false);
+        if (vol.envelope < 0.05) {
+          vol.setEnvelopeInstant(mutedRef.current ? 1 : 0);
+          if (!mutedRef.current) vol.rampEnvelope(1, TIMING.songFadeMs);
+          else vol.setEnvelopeInstant(1);
+        }
+      }
+    } catch {
+      setNeedsGesture(true);
+    }
+
     setMuted((wasMuted) => {
       const nextMuted = !wasMuted;
-      if (vol) {
-        // Mute only — never seek/restart; envelope keeps song position.
-        vol.rampMute(nextMuted ? 0 : 1, TIMING.muteFadeMs);
-      }
-      if (audio?.paused) {
-        void audio.play().catch(() => undefined);
-      }
+      // Mute only — never seek/restart; envelope keeps song position.
+      vol.rampMute(nextMuted ? 0 : 1, TIMING.muteFadeMs);
       return nextMuted;
     });
   }
