@@ -31,7 +31,7 @@ A Worker `bobbie-media` binds that bucket and serves `GET /samples/*` with CORS 
 
 ### Upload status
 
-20 objects under `samples/` (stills, clips, posters, `manifest.json`, ambient).
+Manifest **v7**: 227 items (154 videos / 73 stills). Objects under `samples/` include stills, Live Photo clips+posters, `manifest.json`, ambient. Latest batch: 148 muted MP4s (`clip-07`–`clip-154`) + posters uploaded Dec 2026.
 
 Ambient on R2 is a **64 kbps AAC** copy. The local Tim-edited `ambient.m4a` (~3.9 MB) exceeded the Cloudflare MCP upload size cap; Wrangler was not logged in and `.env.local` had no R2 S3 keys. To replace with the full local file:
 
