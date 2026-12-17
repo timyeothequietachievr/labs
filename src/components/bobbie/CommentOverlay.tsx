@@ -12,6 +12,7 @@ type CommentOverlayProps = {
 export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayProps) {
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
+  const [website, setWebsite] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,12 +27,17 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  function handleClose() {
+  function resetForm() {
     setSubmitted(false);
     setSaving(false);
     setError(null);
     setName("");
     setMessage("");
+    setWebsite("");
+  }
+
+  function handleClose() {
+    resetForm();
     onCloseRef.current();
   }
 
@@ -39,11 +45,7 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
     if (!open) return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setSubmitted(false);
-        setSaving(false);
-        setError(null);
-        setName("");
-        setMessage("");
+        resetForm();
         onCloseRef.current();
       }
     }
@@ -61,7 +63,11 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
     setSaving(true);
     setError(null);
     try {
-      await addComment({ name: nextName, message: nextMessage });
+      await addComment({
+        name: nextName,
+        message: nextMessage,
+        website,
+      });
       setSubmitted(true);
       onSubmitted?.();
     } catch (err) {
@@ -83,7 +89,6 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
     >
       <div className="bobbie-overlay-panel">
         <h2 id="bobbie-comment-title">Leave a comment</h2>
-        <p>A quiet place for a note.</p>
 
         {submitted ? (
           <>
@@ -118,6 +123,19 @@ export function CommentOverlay({ open, onClose, onSubmitted }: CommentOverlayPro
                 onChange={(event) => setMessage(event.target.value)}
                 required
                 disabled={saving}
+              />
+            </div>
+            {/* Honeypot — visually hidden; leave empty */}
+            <div className="bobbie-hp" aria-hidden="true">
+              <label htmlFor="bobbie-comment-website">Website</label>
+              <input
+                id="bobbie-comment-website"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={website}
+                onChange={(event) => setWebsite(event.target.value)}
               />
             </div>
             {error ? <p className="bobbie-form-error">{error}</p> : null}

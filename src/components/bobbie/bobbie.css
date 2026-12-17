@@ -331,6 +331,7 @@
 
 .bobbie-chat {
   appearance: none;
+  position: relative;
   width: 2.75rem;
   height: 2.75rem;
   border: 0;
@@ -342,6 +343,35 @@
   cursor: pointer;
   backdrop-filter: blur(6px);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.bobbie-chat-badge {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.2rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.28rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--bobbie-glow), #d4a24e);
+  color: #1a1410;
+  font-family: var(--font-sans);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.05rem;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Honeypot — off-screen, not display:none (some bots skip those). */
+.bobbie-hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 
 .bobbie-chat:hover {

@@ -5,6 +5,11 @@ import { CollageTile } from "./CollageTile";
 import { CommentOverlay } from "./CommentOverlay";
 import { CommentSheet } from "./CommentSheet";
 import {
+  countUnreadComments,
+  loadComments,
+  setCommentsLastSeen,
+} from "./comments-store";
+import {
   MOBILE_TILE_LAYOUTS,
   NARROW_LAYOUT_MQ,
   TILE_LAYOUTS,
@@ -68,6 +73,7 @@ export function BobbieTribute() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [commentsToken, setCommentsToken] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [ambientSrc, setAmbientSrc] = useState<string | undefined>(undefined);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
   const [ringProgress, setRingProgress] = useState(0);
@@ -79,6 +85,29 @@ export function BobbieTribute() {
   poolRef.current = pool;
 
   const overlayOpen = composeOpen || listOpen;
+
+  const refreshUnread = useCallback(async () => {
+    try {
+      const list = await loadComments();
+      setUnreadCount(countUnreadComments(list));
+    } catch {
+      /* badge is best-effort */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loadState !== "ready") return;
+    void refreshUnread();
+    const id = window.setInterval(() => void refreshUnread(), 60_000);
+    return () => window.clearInterval(id);
+  }, [loadState, commentsToken, refreshUnread]);
+
+  function openCommentsList() {
+    setComposeOpen(false);
+    setListOpen(true);
+    setCommentsLastSeen(Date.now());
+    setUnreadCount(0);
+  }
 
   const refreshAll = useCallback(() => {
     if (poolRef.current.length === 0) return;
@@ -305,13 +334,19 @@ export function BobbieTribute() {
               <button
                 type="button"
                 className="bobbie-chat"
-                onClick={() => {
-                  setComposeOpen(false);
-                  setListOpen(true);
-                }}
-                aria-label="View all comments"
+                onClick={openCommentsList}
+                aria-label={
+                  unreadCount > 0
+                    ? `View all comments, ${unreadCount} unread`
+                    : "View all comments"
+                }
               >
                 <ChatBubbleIcon />
+                {unreadCount > 0 ? (
+                  <span className="bobbie-chat-badge" aria-hidden="true">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                ) : null}
               </button>
             </div>
           </div>
@@ -321,12 +356,19 @@ export function BobbieTribute() {
       <CommentOverlay
         open={composeOpen}
         onClose={() => setComposeOpen(false)}
-        onSubmitted={() => setCommentsToken((n) => n + 1)}
+        onSubmitted={() => {
+          setCommentsToken((n) => n + 1);
+          void refreshUnread();
+        }}
       />
       <CommentSheet
         open={listOpen}
         onClose={() => setListOpen(false)}
         refreshToken={commentsToken}
+        onOpened={() => {
+          setCommentsLastSeen(Date.now());
+          setUnreadCount(0);
+        }}
       />
     </div>
   );

@@ -12,6 +12,12 @@ Required for comments:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
+### Bot protection (light)
+
+- **Honeypot** field `website` on Leave a comment (hidden); filled bots get a fake 201 and no insert
+- **Rate limit** ~5 POSTs / IP / 10 minutes (in-memory, best-effort on Vercel)
+- Later option: Cloudflare Turnstile on the form without changing the rest of the flow
+
 Media (set on project):
 
 - `NEXT_PUBLIC_BOBBIE_MEDIA_BASE` = `https://bobbie-media.tim-e9e.workers.dev/samples`

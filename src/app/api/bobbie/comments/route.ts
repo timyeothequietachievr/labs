@@ -4,6 +4,11 @@ import {
   createBobbieComment,
   listBobbieComments,
 } from "@/lib/bobbie/comments";
+import {
+  checkRateLimit,
+  clientIp,
+  honeypotTripped,
+} from "@/lib/bobbie/comment-guard";
 
 export async function GET() {
   if (!bobbieCommentsConfigured()) {
@@ -38,6 +43,17 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
+
+    // Honeypot: real users never fill this; bots often do.
+    if (honeypotTripped(body.website ?? body.company ?? body.url)) {
+      return NextResponse.json({ ok: true }, { status: 201 });
+    }
+
+    const limited = checkRateLimit(clientIp(request));
+    if (limited) {
+      return NextResponse.json({ error: limited }, { status: 429 });
+    }
+
     const name = String(body.name ?? "").trim();
     const message = String(body.message ?? body.body ?? "").trim();
     if (!name || !message) {

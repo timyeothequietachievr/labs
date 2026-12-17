@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { loadComments, type BobbieComment } from "./comments-store";
 
 type CommentSheetProps = {
@@ -8,6 +8,8 @@ type CommentSheetProps = {
   onClose: () => void;
   /** Bump to reload after a new comment. */
   refreshToken?: number;
+  /** Fired when the sheet opens — used to clear unread. */
+  onOpened?: () => void;
 };
 
 function formatWhen(ts: number) {
@@ -22,10 +24,25 @@ function formatWhen(ts: number) {
 }
 
 /** Read-only all-comments view (chat bubble). Compose stays on Leave a comment. */
-export function CommentSheet({ open, onClose, refreshToken = 0 }: CommentSheetProps) {
+export function CommentSheet({
+  open,
+  onClose,
+  refreshToken = 0,
+  onOpened,
+}: CommentSheetProps) {
   const [comments, setComments] = useState<BobbieComment[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      onOpenedRef.current?.();
+    }
+    wasOpenRef.current = open;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
