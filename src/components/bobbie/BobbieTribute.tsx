@@ -42,6 +42,61 @@ function ChatBubbleIcon() {
   );
 }
 
+/** Sound-on speaker (waves). */
+function SpeakerOnIcon() {
+  return (
+    <svg
+      className="bobbie-mute-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        d="M4.5 9.25h3.05L12 5.8a.75.75 0 0 1 1.25.56v11.28a.75.75 0 0 1-1.25.56l-4.45-3.45H4.5A1.75 1.75 0 0 1 2.75 13V11A1.75 1.75 0 0 1 4.5 9.25Z"
+      />
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        d="M15.35 9.2a3.4 3.4 0 0 1 0 5.6"
+      />
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        d="M17.55 7.15a6.1 6.1 0 0 1 0 9.7"
+      />
+    </svg>
+  );
+}
+
+/** Muted speaker (slash). */
+function SpeakerOffIcon() {
+  return (
+    <svg
+      className="bobbie-mute-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        d="M4.5 9.25h3.05L12 5.8a.75.75 0 0 1 1.25.56v11.28a.75.75 0 0 1-1.25.56l-4.45-3.45H4.5A1.75 1.75 0 0 1 2.75 13V11A1.75 1.75 0 0 1 4.5 9.25Z"
+      />
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        d="M16.2 8.4 20.1 15.6"
+      />
+    </svg>
+  );
+}
+
 function useNarrowLayout() {
   const [narrow, setNarrow] = useState(false);
 
@@ -288,8 +343,10 @@ export function BobbieTribute() {
               className="bobbie-btn bobbie-chrome-mute"
               onClick={toggleMute}
               aria-pressed={muted}
+              aria-label={muted ? "Unmute" : "Mute"}
+              title={muted ? "Unmute" : "Mute"}
             >
-              {muted ? "Unmute" : "Mute"}
+              {muted ? <SpeakerOffIcon /> : <SpeakerOnIcon />}
             </button>
 
             <button

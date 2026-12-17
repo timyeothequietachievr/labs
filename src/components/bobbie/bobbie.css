@@ -227,6 +227,23 @@
 .bobbie-chrome-mute {
   justify-self: end;
   margin-right: 0.15rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 999px;
+  background: rgba(12, 10, 8, 0.35);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+}
+
+.bobbie-mute-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+  display: block;
 }
 
 .bobbie-chrome-end {
@@ -637,6 +654,13 @@
 
   .bobbie-chrome-mute {
     margin-right: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .bobbie-mute-icon {
+    width: 1.2rem;
+    height: 1.2rem;
   }
 
   .bobbie-chrome-end {
