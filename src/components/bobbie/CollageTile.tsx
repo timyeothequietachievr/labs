@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import type { ExpandOrigin } from "./MediaLightbox";
 import type { TileLayout, TributeMedia } from "./photos";
 import { TIMING, objectPosition } from "./photos";
 
@@ -9,7 +10,9 @@ type CollageTileProps = {
   layout: TileLayout;
   media?: TributeMedia;
   swapToken: number;
-  onExpand?: (media: TributeMedia) => void;
+  onExpand?: (media: TributeMedia, origin: ExpandOrigin) => void;
+  /** When true, tile media is hidden under the zooming lightbox clone. */
+  isLightboxSource?: boolean;
 };
 
 export function CollageTile({
@@ -17,6 +20,7 @@ export function CollageTile({
   media,
   swapToken,
   onExpand,
+  isLightboxSource = false,
 }: CollageTileProps) {
   const [visible, setVisible] = useState(false);
   const [display, setDisplay] = useState<TributeMedia | undefined>(media);
@@ -24,6 +28,7 @@ export function CollageTile({
   const pendingRef = useRef<TributeMedia | null>(null);
   const firstPaint = useRef(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const tileRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!media) {
@@ -66,6 +71,7 @@ export function CollageTile({
   if (!display) {
     return (
       <article
+        ref={tileRef}
         className="bobbie-tile"
         data-slot={layout.id}
         style={{
@@ -85,9 +91,25 @@ export function CollageTile({
     objectPosition: focus,
   };
 
+  function handleExpand() {
+    const el = tileRef.current;
+    if (!el || !onExpand) return;
+    const r = el.getBoundingClientRect();
+    onExpand(display, {
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+      slotId: layout.id,
+    });
+  }
+
   return (
     <article
-      className="bobbie-tile bobbie-tile--expandable"
+      ref={tileRef}
+      className={`bobbie-tile bobbie-tile--expandable${
+        isLightboxSource ? " is-lightbox-source" : ""
+      }`}
       data-slot={layout.id}
       data-kind={display.kind}
       data-focus={focus}
@@ -104,7 +126,7 @@ export function CollageTile({
       <button
         type="button"
         className="bobbie-tile-hit"
-        onClick={() => onExpand?.(display)}
+        onClick={handleExpand}
         aria-label={`Expand ${display.alt || "photo"}`}
       >
         <div className={`bobbie-tile-fade${visible ? " is-visible" : ""}`}>

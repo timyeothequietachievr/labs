@@ -55,26 +55,25 @@
   position: fixed;
   inset: 0;
   z-index: 80;
-  display: grid;
-  place-items: center;
-  background: rgba(6, 5, 4, 0.72);
-  backdrop-filter: blur(10px);
-  animation: bobbie-lightbox-in 280ms ease-out;
+  background: rgba(6, 5, 4, 0.78);
+  backdrop-filter: blur(12px);
   cursor: zoom-out;
+  /* opacity driven in JS for open/close sync with tile zoom */
+  opacity: 0;
 }
 
 .bobbie-lightbox-stage {
   appearance: none;
-  position: relative;
-  width: min(100vw, 100%);
-  height: min(100dvh, 100%);
+  position: fixed;
   margin: 0;
   padding: 0;
   border: 0;
   background: #0a0908;
   cursor: zoom-out;
   overflow: hidden;
-  animation: bobbie-lightbox-media-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+  /* left/top/width/height set + transitioned in JS from tile → fullscreen */
+  will-change: left, top, width, height;
 }
 
 .bobbie-lightbox-media {
@@ -91,7 +90,7 @@
   bottom: max(1.1rem, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   margin: 0;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
   font-family: var(--font-display);
   font-size: 0.85rem;
@@ -99,26 +98,21 @@
   letter-spacing: 0.02em;
   color: rgba(245, 232, 210, 0.62);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 220ms ease;
 }
 
-@keyframes bobbie-lightbox-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.bobbie-lightbox--open .bobbie-lightbox-hint {
+  opacity: 1;
 }
 
-@keyframes bobbie-lightbox-media-in {
-  from {
-    opacity: 0.55;
-    transform: scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.bobbie-lightbox--closing .bobbie-lightbox-hint {
+  opacity: 0;
+}
+
+/* Hide the source tile media while its clone zooms (shared-element). */
+.bobbie-tile.is-lightbox-source .bobbie-tile-hit {
+  visibility: hidden;
 }
 
 .bobbie-tile-fade {

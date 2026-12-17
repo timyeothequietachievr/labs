@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CollageTile } from "./CollageTile";
 import { CommentOverlay } from "./CommentOverlay";
 import { CommentSheet } from "./CommentSheet";
-import { MediaLightbox } from "./MediaLightbox";
+import { MediaLightbox, type ExpandOrigin } from "./MediaLightbox";
 import {
   countUnreadComments,
   loadComments,
@@ -128,7 +128,10 @@ export function BobbieTribute() {
   );
   const [composeOpen, setComposeOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const [expanded, setExpanded] = useState<TributeMedia | null>(null);
+  const [expanded, setExpanded] = useState<{
+    media: TributeMedia;
+    origin: ExpandOrigin;
+  } | null>(null);
   const [commentsToken, setCommentsToken] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [ambientSrc, setAmbientSrc] = useState<string | undefined>(undefined);
@@ -328,7 +331,8 @@ export function BobbieTribute() {
                 layout={layout}
                 media={slots[i]}
                 swapToken={swapTokens[i] ?? 0}
-                onExpand={setExpanded}
+                onExpand={(media, origin) => setExpanded({ media, origin })}
+                isLightboxSource={expanded?.origin.slotId === layout.id}
               />
             ))}
           </div>
@@ -431,7 +435,11 @@ export function BobbieTribute() {
         }}
       />
       {expanded ? (
-        <MediaLightbox media={expanded} onClose={() => setExpanded(null)} />
+        <MediaLightbox
+          media={expanded.media}
+          origin={expanded.origin}
+          onClose={() => setExpanded(null)}
+        />
       ) : null}
     </div>
   );
