@@ -45,11 +45,21 @@
 
 .bobbie-tile-kb {
   position: absolute;
-  /* Mild overscan for Ken Burns — keep total zoom modest to avoid pixelation */
+  will-change: transform;
+}
+
+/* Videos: mild overscan / zoom (unchanged feel — avoid soft upscale). */
+.bobbie-tile-kb--video {
   inset: -6%;
   width: 112%;
   height: 112%;
-  will-change: transform;
+}
+
+/* Stills: deeper overscan so stronger Ken Burns stays covered. */
+.bobbie-tile-kb--still {
+  inset: -12%;
+  width: 124%;
+  height: 124%;
 }
 
 .bobbie-tile-media {
@@ -91,6 +101,7 @@
   animation: bobbie-kb-out var(--bobbie-kb-sec) linear infinite alternate;
 }
 
+/* Default keyframes = mild (video). Stills override below. */
 @keyframes bobbie-kb-ne {
   from {
     transform: scale(1) translate(0, 0);
@@ -139,6 +150,80 @@
 @keyframes bobbie-kb-out {
   from {
     transform: scale(1.14);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* Stronger still Ken Burns — zoom-in and zoom-out (~1.0 ↔ ~1.30). */
+.bobbie-tile-kb--still.bobbie-kb-ne {
+  animation-name: bobbie-kb-still-ne;
+}
+.bobbie-tile-kb--still.bobbie-kb-nw {
+  animation-name: bobbie-kb-still-nw;
+}
+.bobbie-tile-kb--still.bobbie-kb-se {
+  animation-name: bobbie-kb-still-se;
+}
+.bobbie-tile-kb--still.bobbie-kb-sw {
+  animation-name: bobbie-kb-still-sw;
+}
+.bobbie-tile-kb--still.bobbie-kb-in {
+  animation-name: bobbie-kb-still-in;
+}
+.bobbie-tile-kb--still.bobbie-kb-out {
+  animation-name: bobbie-kb-still-out;
+}
+
+@keyframes bobbie-kb-still-ne {
+  from {
+    transform: scale(1) translate(0, 0);
+  }
+  to {
+    transform: scale(1.28) translate(3.2%, -2.8%);
+  }
+}
+
+@keyframes bobbie-kb-still-nw {
+  from {
+    transform: scale(1.26) translate(0, 0);
+  }
+  to {
+    transform: scale(1) translate(-3%, -3.2%);
+  }
+}
+
+@keyframes bobbie-kb-still-se {
+  from {
+    transform: scale(1) translate(0, 0);
+  }
+  to {
+    transform: scale(1.3) translate(-2.8%, 3%);
+  }
+}
+
+@keyframes bobbie-kb-still-sw {
+  from {
+    transform: scale(1.24) translate(0, 0);
+  }
+  to {
+    transform: scale(1) translate(2.8%, 2.6%);
+  }
+}
+
+@keyframes bobbie-kb-still-in {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.32);
+  }
+}
+
+@keyframes bobbie-kb-still-out {
+  from {
+    transform: scale(1.3);
   }
   to {
     transform: scale(1);

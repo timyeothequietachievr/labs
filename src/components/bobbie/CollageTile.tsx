@@ -99,7 +99,9 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
       <div className={`bobbie-tile-fade${visible ? " is-visible" : ""}`}>
         <div
           key={kbKey}
-          className={`bobbie-tile-kb bobbie-kb-${layout.kenBurns}`}
+          className={`bobbie-tile-kb bobbie-kb-${layout.kenBurns}${
+            display.kind === "video" ? " bobbie-tile-kb--video" : " bobbie-tile-kb--still"
+          }`}
         >
           {display.kind === "video" ? (
             <video
