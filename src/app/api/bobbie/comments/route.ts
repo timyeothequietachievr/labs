@@ -9,6 +9,7 @@ import {
   clientIp,
   honeypotTripped,
 } from "@/lib/bobbie/comment-guard";
+import { notifyBobbieComment } from "@/lib/bobbie/notify-comment";
 
 export async function GET() {
   if (!bobbieCommentsConfigured()) {
@@ -64,7 +65,21 @@ export async function POST(request: Request) {
     }
 
     const comment = await createBobbieComment({ name, message });
-    return NextResponse.json({ comment }, { status: 201 });
+
+    // Best-effort notify — never fail the comment insert if mail is down.
+    const notify = await notifyBobbieComment({
+      name: comment.name,
+      message: comment.message,
+      commentId: comment.id,
+    });
+    if (!notify.ok) {
+      console.warn("[bobbie] comment notify failed:", notify.reason);
+    }
+
+    return NextResponse.json(
+      { comment, notified: notify.ok, notifyError: notify.ok ? undefined : notify.reason },
+      { status: 201 },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to save comment";
     return NextResponse.json({ error: message }, { status: 500 });

@@ -12,6 +12,13 @@ Required for comments:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
+Comment email notifications (Resend, after each successful insert):
+
+- `RESEND_API_KEY` — same Quiet Achiever Resend account as newsletter
+- `BOBBIE_NOTIFY_EMAIL` — default `bobbietribute@thequietachievr.com`
+- `BOBBIE_NOTIFY_FROM` — default `Bobbie Tribute <bobbietribute@thequietachievr.com>`
+- Local: [`.env.local`](file:///Users/ymmit/Projects/labs/.env.local)
+
 ### Bot protection (light)
 
 - **Honeypot** field `website` on Leave a comment (hidden); filled bots get a fake 201 and no insert
