@@ -9,9 +9,15 @@ type CollageTileProps = {
   layout: TileLayout;
   media?: TributeMedia;
   swapToken: number;
+  onExpand?: (media: TributeMedia) => void;
 };
 
-export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
+export function CollageTile({
+  layout,
+  media,
+  swapToken,
+  onExpand,
+}: CollageTileProps) {
   const [visible, setVisible] = useState(false);
   const [display, setDisplay] = useState<TributeMedia | undefined>(media);
   const [kbKey, setKbKey] = useState(0);
@@ -81,7 +87,7 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
 
   return (
     <article
-      className="bobbie-tile"
+      className="bobbie-tile bobbie-tile--expandable"
       data-slot={layout.id}
       data-kind={display.kind}
       data-focus={focus}
@@ -94,43 +100,51 @@ export function CollageTile({ layout, media, swapToken }: CollageTileProps) {
         // CSS var backup for img/video descendants if Next strips inline on wrapper
         ["--bobbie-focus" as string]: focus,
       }}
-      aria-label={display.alt}
     >
-      <div className={`bobbie-tile-fade${visible ? " is-visible" : ""}`}>
-        <div
-          key={kbKey}
-          className={`bobbie-tile-kb bobbie-kb-${layout.kenBurns}${
-            display.kind === "video" ? " bobbie-tile-kb--video" : " bobbie-tile-kb--still"
-          }`}
-        >
-          {display.kind === "video" ? (
-            <video
-              ref={videoRef}
-              className="bobbie-tile-media"
-              src={display.src}
-              poster={display.poster}
-              muted
-              loop
-              playsInline
-              autoPlay
-              preload="metadata"
-              aria-label={display.alt}
-              style={focusStyle}
-            />
-          ) : (
-            <Image
-              src={display.src}
-              alt={display.alt}
-              fill
-              sizes="(max-width: 720px) 95vw, 60vw"
-              quality={85}
-              className="bobbie-tile-media"
-              priority={layout.id === "t5" || layout.id === "m4"}
-              style={focusStyle}
-            />
-          )}
+      <button
+        type="button"
+        className="bobbie-tile-hit"
+        onClick={() => onExpand?.(display)}
+        aria-label={`Expand ${display.alt || "photo"}`}
+      >
+        <div className={`bobbie-tile-fade${visible ? " is-visible" : ""}`}>
+          <div
+            key={kbKey}
+            className={`bobbie-tile-kb bobbie-kb-${layout.kenBurns}${
+              display.kind === "video"
+                ? " bobbie-tile-kb--video"
+                : " bobbie-tile-kb--still"
+            }`}
+          >
+            {display.kind === "video" ? (
+              <video
+                ref={videoRef}
+                className="bobbie-tile-media"
+                src={display.src}
+                poster={display.poster}
+                muted
+                loop
+                playsInline
+                autoPlay
+                preload="metadata"
+                aria-hidden="true"
+                style={focusStyle}
+              />
+            ) : (
+              <Image
+                src={display.src}
+                alt=""
+                fill
+                sizes="(max-width: 720px) 95vw, 60vw"
+                quality={85}
+                className="bobbie-tile-media"
+                priority={layout.id === "t5" || layout.id === "m4"}
+                style={focusStyle}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      </button>
     </article>
   );
 }

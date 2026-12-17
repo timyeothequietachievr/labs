@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CollageTile } from "./CollageTile";
 import { CommentOverlay } from "./CommentOverlay";
 import { CommentSheet } from "./CommentSheet";
+import { MediaLightbox } from "./MediaLightbox";
 import {
   countUnreadComments,
   loadComments,
@@ -127,6 +128,7 @@ export function BobbieTribute() {
   );
   const [composeOpen, setComposeOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [expanded, setExpanded] = useState<TributeMedia | null>(null);
   const [commentsToken, setCommentsToken] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [ambientSrc, setAmbientSrc] = useState<string | undefined>(undefined);
@@ -139,7 +141,7 @@ export function BobbieTribute() {
   slotsRef.current = slots;
   poolRef.current = pool;
 
-  const overlayOpen = composeOpen || listOpen;
+  const overlayOpen = composeOpen || listOpen || !!expanded;
 
   const refreshUnread = useCallback(async () => {
     try {
@@ -227,7 +229,7 @@ export function BobbieTribute() {
   }, [narrow, layouts.length, loadState, pool]);
 
   useEffect(() => {
-    if (loadState !== "ready") return;
+    if (loadState !== "ready" || expanded) return;
 
     let cancelled = false;
     let index = 0;
@@ -259,11 +261,11 @@ export function BobbieTribute() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [loadState, narrow]);
+  }, [loadState, narrow, expanded]);
 
   // 120s circular countdown (full → empty) → auto full refresh; manual Refresh resets.
   useEffect(() => {
-    if (loadState !== "ready") return;
+    if (loadState !== "ready" || expanded) return;
 
     let cancelled = false;
     const started = performance.now();
@@ -287,7 +289,7 @@ export function BobbieTribute() {
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [loadState, refreshEpoch, refreshAll]);
+  }, [loadState, refreshEpoch, refreshAll, expanded]);
 
   const ringRadius = 22;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -326,6 +328,7 @@ export function BobbieTribute() {
                 layout={layout}
                 media={slots[i]}
                 swapToken={swapTokens[i] ?? 0}
+                onExpand={setExpanded}
               />
             ))}
           </div>
@@ -427,6 +430,9 @@ export function BobbieTribute() {
           setUnreadCount(0);
         }}
       />
+      {expanded ? (
+        <MediaLightbox media={expanded} onClose={() => setExpanded(null)} />
+      ) : null}
     </div>
   );
 }
