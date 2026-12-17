@@ -93,7 +93,7 @@ export function CollageTile({
 
   function handleExpand() {
     const el = tileRef.current;
-    if (!el || !onExpand) return;
+    if (!el || !onExpand || !display) return;
     const r = el.getBoundingClientRect();
     onExpand(display, {
       left: r.left,
