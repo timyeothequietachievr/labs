@@ -75,3 +75,12 @@ export async function createBobbieComment(input: {
   if (error) throw error;
   return mapRow(data as BobbieCommentRow);
 }
+
+export async function deleteBobbieComment(id: string): Promise<void> {
+  const commentId = id.trim();
+  if (!commentId) throw new Error("Comment id is required");
+
+  const sb = getSupabase();
+  const { error } = await sb.from("bobbie_comments").delete().eq("id", commentId);
+  if (error) throw error;
+}

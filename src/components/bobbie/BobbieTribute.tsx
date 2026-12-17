@@ -112,7 +112,12 @@ function useNarrowLayout() {
   return narrow;
 }
 
-export function BobbieTribute() {
+type BobbieTributeProps = {
+  /** Localhost `/admin` only — enables comment delete controls. */
+  adminMode?: boolean;
+};
+
+export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
   const narrow = useNarrowLayout();
   const layouts: TileLayout[] = narrow ? MOBILE_TILE_LAYOUTS : TILE_LAYOUTS;
   const layoutsRef = useRef(layouts);
@@ -305,6 +310,9 @@ export function BobbieTribute() {
         <h1 className="bobbie-title">Bobbie</h1>
         <p className="bobbie-years">2014 - 2026</p>
       </header>
+      {adminMode ? (
+        <p className="bobbie-admin-banner">Admin · localhost delete</p>
+      ) : null}
 
       {loadState === "loading" ? (
         <p className="bobbie-status" role="status">
@@ -429,6 +437,7 @@ export function BobbieTribute() {
         open={listOpen}
         onClose={() => setListOpen(false)}
         refreshToken={commentsToken}
+        allowDelete={adminMode}
         onOpened={() => {
           setCommentsLastSeen(Date.now());
           setUnreadCount(0);

@@ -10,6 +10,8 @@ type CommentSheetProps = {
   refreshToken?: number;
   /** Fired when the sheet opens — used to clear unread. */
   onOpened?: () => void;
+  /** Localhost admin: show delete controls. */
+  allowDelete?: boolean;
 };
 
 function formatWhen(ts: number) {
@@ -24,15 +26,28 @@ function formatWhen(ts: number) {
 }
 
 /** Read-only all-comments view (chat bubble). Compose stays on Leave a comment. */
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="18" height="18">
+      <path
+        fill="currentColor"
+        d="M9.75 3.75h4.5a.75.75 0 0 1 .75.75v1.5h3.75a.75.75 0 0 1 0 1.5h-.66l-.72 11.1A2.25 2.25 0 0 1 15.13 21H8.87a2.25 2.25 0 0 1-2.24-2.1l-.72-11.1H5.25a.75.75 0 0 1 0-1.5H9V4.5a.75.75 0 0 1 .75-.75Zm.75 2.25h3v.75h-3V6Zm-1.6 3.15.58 9h5.04l.58-9H8.9Z"
+      />
+    </svg>
+  );
+}
+
 export function CommentSheet({
   open,
   onClose,
   refreshToken = 0,
   onOpened,
+  allowDelete = false,
 }: CommentSheetProps) {
   const [comments, setComments] = useState<BobbieComment[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const onOpenedRef = useRef(onOpened);
   onOpenedRef.current = onOpened;
   const wasOpenRef = useRef(false);
@@ -75,6 +90,30 @@ export function CommentSheet({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  async function handleDelete(id: string) {
+    if (!allowDelete || deletingId) return;
+    const ok = window.confirm("Delete this comment permanently?");
+    if (!ok) return;
+    setDeletingId(id);
+    setError(null);
+    try {
+      const res = await fetch("/api/bobbie/admin/comments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || `Delete failed (${res.status})`);
+      }
+      setComments((list) => list.filter((c) => c.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete comment");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   if (!open) return null;
 
@@ -119,9 +158,23 @@ export function CommentSheet({
                 <li key={c.id} className="bobbie-sheet-item">
                   <div className="bobbie-sheet-item-meta">
                     <strong>{c.name}</strong>
-                    <time dateTime={new Date(c.createdAt).toISOString()}>
-                      {formatWhen(c.createdAt)}
-                    </time>
+                    <div className="bobbie-sheet-item-actions">
+                      <time dateTime={new Date(c.createdAt).toISOString()}>
+                        {formatWhen(c.createdAt)}
+                      </time>
+                      {allowDelete ? (
+                        <button
+                          type="button"
+                          className="bobbie-sheet-delete"
+                          onClick={() => void handleDelete(c.id)}
+                          disabled={deletingId === c.id}
+                          aria-label={`Delete comment from ${c.name}`}
+                          title="Delete comment"
+                        >
+                          <TrashIcon />
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                   <p>{c.message}</p>
                 </li>
