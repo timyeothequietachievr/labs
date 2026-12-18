@@ -175,7 +175,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
   }, [loadState, commentsToken, refreshUnread]);
 
   function openCommentsList() {
-    if (!adminMode) trackCommentsOpened("list");
+    trackCommentsOpened("list");
     setComposeOpen(false);
     setListOpen(true);
     setCommentsLastSeen(Date.now());
@@ -213,17 +213,17 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
   }, []);
 
   function handleExpand(media: TributeMedia, origin: ExpandOrigin) {
-    if (!adminMode) trackPhotoExpanded(media, origin.slotId);
+    trackPhotoExpanded(media, origin.slotId);
     setExpanded({ media, origin });
   }
 
   function handleToggleMute() {
-    if (!adminMode) trackAudioToggle(!muted);
+    trackAudioToggle(!muted);
     toggleMute();
   }
 
   function handleRefreshAll() {
-    if (!adminMode) trackRefreshAll();
+    trackRefreshAll();
     refreshAll();
   }
 
@@ -420,7 +420,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
                 type="button"
                 className="bobbie-btn bobbie-btn-primary"
                 onClick={() => {
-                  if (!adminMode) trackCommentsOpened("compose");
+                  trackCommentsOpened("compose");
                   setListOpen(false);
                   setComposeOpen(true);
                 }}
@@ -453,7 +453,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
         open={composeOpen}
         onClose={() => setComposeOpen(false)}
         onSubmitted={() => {
-          if (!adminMode) trackCommentSubmitted();
+          trackCommentSubmitted();
           setCommentsToken((n) => n + 1);
           void refreshUnread();
         }}
