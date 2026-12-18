@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TributeMedia } from "./photos";
 import { objectPosition } from "./photos";
+import { trackPhotoClosed } from "@/lib/bobbie/analytics";
 
 export type ExpandOrigin = {
   left: number;
@@ -47,6 +48,9 @@ export function MediaLightbox({ media, origin, onClose }: MediaLightboxProps) {
   const stageRef = useRef<HTMLButtonElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const closingRef = useRef(false);
+  const openedAtRef = useRef(
+    typeof performance !== "undefined" ? performance.now() : Date.now(),
+  );
   const [phase, setPhase] = useState<"opening" | "open" | "closing">("opening");
 
   const focus = objectPosition(media);
@@ -115,6 +119,11 @@ export function MediaLightbox({ media, origin, onClose }: MediaLightboxProps) {
     closingRef.current = true;
     setPhase("closing");
 
+    const viewedMs =
+      (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+      openedAtRef.current;
+    trackPhotoClosed(media, origin.slotId, viewedMs);
+
     const stage = stageRef.current;
     const backdrop = backdropRef.current;
     if (!stage || !backdrop) {
@@ -129,7 +138,7 @@ export function MediaLightbox({ media, origin, onClose }: MediaLightboxProps) {
     backdrop.style.opacity = "0";
 
     window.setTimeout(() => onClose(), CLOSE_MS + 30);
-  }, [origin, onClose, applyRect]);
+  }, [origin, onClose, applyRect, media]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {

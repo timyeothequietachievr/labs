@@ -23,6 +23,13 @@ import {
   type TributeMedia,
 } from "./photos";
 import { useAmbientAudio } from "./useAmbientAudio";
+import {
+  trackAudioToggle,
+  trackCommentSubmitted,
+  trackCommentsOpened,
+  trackPhotoExpanded,
+  trackRefreshAll,
+} from "@/lib/bobbie/analytics";
 import "./bobbie.css";
 
 type LoadState = "loading" | "ready" | "empty";
@@ -168,6 +175,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
   }, [loadState, commentsToken, refreshUnread]);
 
   function openCommentsList() {
+    if (!adminMode) trackCommentsOpened("list");
     setComposeOpen(false);
     setListOpen(true);
     setCommentsLastSeen(Date.now());
@@ -203,6 +211,21 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
 
     setRefreshEpoch((n) => n + 1);
   }, []);
+
+  function handleExpand(media: TributeMedia, origin: ExpandOrigin) {
+    if (!adminMode) trackPhotoExpanded(media, origin.slotId);
+    setExpanded({ media, origin });
+  }
+
+  function handleToggleMute() {
+    if (!adminMode) trackAudioToggle(!muted);
+    toggleMute();
+  }
+
+  function handleRefreshAll() {
+    if (!adminMode) trackRefreshAll();
+    refreshAll();
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -339,7 +362,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
                 layout={layout}
                 media={slots[i]}
                 swapToken={swapTokens[i] ?? 0}
-                onExpand={(media, origin) => setExpanded({ media, origin })}
+                onExpand={handleExpand}
                 isLightboxSource={expanded?.origin.slotId === layout.id}
               />
             ))}
@@ -356,7 +379,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
             <button
               type="button"
               className="bobbie-btn bobbie-chrome-mute"
-              onClick={toggleMute}
+              onClick={handleToggleMute}
               aria-pressed={muted}
               aria-label={muted ? "Unmute" : "Mute"}
               title={muted ? "Unmute" : "Mute"}
@@ -367,7 +390,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
             <button
               type="button"
               className="bobbie-refresh"
-              onClick={refreshAll}
+              onClick={handleRefreshAll}
               aria-label="Refresh all"
             >
               <svg className="bobbie-refresh-ring" viewBox="0 0 56 56" aria-hidden="true">
@@ -397,6 +420,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
                 type="button"
                 className="bobbie-btn bobbie-btn-primary"
                 onClick={() => {
+                  if (!adminMode) trackCommentsOpened("compose");
                   setListOpen(false);
                   setComposeOpen(true);
                 }}
@@ -429,6 +453,7 @@ export function BobbieTribute({ adminMode = false }: BobbieTributeProps) {
         open={composeOpen}
         onClose={() => setComposeOpen(false)}
         onSubmitted={() => {
+          if (!adminMode) trackCommentSubmitted();
           setCommentsToken((n) => n + 1);
           void refreshUnread();
         }}

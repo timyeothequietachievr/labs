@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { BobbiePostHog } from "@/components/bobbie/BobbiePostHog";
 
 const BOBBIE_TITLE = "Bobbie · 2014 - 2026";
 const BOBBIE_DESCRIPTION =
@@ -36,5 +37,5 @@ export const metadata: Metadata = {
 };
 
 export default function BobbieLayout({ children }: { children: ReactNode }) {
-  return children;
+  return <BobbiePostHog>{children}</BobbiePostHog>;
 }
