@@ -15,6 +15,10 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+### CV tool
+
+Admin CV baseline at [`/cv-tool`](http://localhost:3000/cv-tool). Sign in with `CV_TOOL_ADMIN_EMAIL` / `CV_TOOL_ADMIN_PASSWORD`, or an existing Labs coach session. Do not commit client CVs. The app can read Project-store fixtures at runtime when `CV_FIXTURE_ROOT` points at them; otherwise paste or upload a CV.
+
 ### Web Job Search
 
 Coach-only multi-client job radar at [`/job-search`](http://localhost:3000/job-search).
