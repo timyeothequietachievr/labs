@@ -1,0 +1,466 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { CvMarkdown } from "@/lib/cv-tool/markdown";
+import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
+
+type ExportStatus = {
+  wired: boolean;
+  message: string;
+};
+
+function sourceLabel(source: "tim" | "jobbie") {
+  return source === "tim" ? "Tim recommends" : "Jobbie recommends";
+}
+
+export function CvToolApp({
+  email,
+  notionStatus,
+}: {
+  email: string;
+  notionStatus: ExportStatus;
+}) {
+  const [jdUrl, setJdUrl] = useState(
+    "https://jobs.ashbyhq.com/lightspeedhq/878dbbdc-8977-4f8a-8040-431da25eb956",
+  );
+  const [jd, setJd] = useState("");
+  const [sourceCv, setSourceCv] = useState("");
+  const [baseline, setBaseline] = useState("");
+  const [after, setAfter] = useState("");
+  const [mode, setMode] = useState<"source" | "baseline" | "tailored">("source");
+  const [changes, setChanges] = useState<ChangeItem[]>([]);
+  const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [tailorMeta, setTailorMeta] = useState<TailorResult | null>(null);
+  const [status, setStatus] = useState("");
+  const [exportFormat, setExportFormat] = useState("notion");
+  const [busy, setBusy] = useState(false);
+
+  const afterMarkdown = mode === "source" ? "" : after;
+
+  const paneClass =
+    "flex min-h-[28rem] flex-col border border-paper-200 bg-paper-soft/80";
+
+  async function loadFixture(kind: "cv" | "jd") {
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch(`/api/cv-tool/fixture?kind=${kind}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "Could not load the fixture.");
+        return;
+      }
+      if (kind === "cv") {
+        setSourceCv(data.text);
+        setBaseline("");
+        setAfter("");
+        setMode("source");
+        setChanges([]);
+        setQuestions([]);
+        setTailorMeta(null);
+        setStatus("Loaded Tim CV from the Project store.");
+      } else {
+        setJd(data.text);
+        if (data.url) setJdUrl(data.url);
+        setStatus("Loaded the sample Lightspeed job description.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function fetchJd() {
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/fetch-jd", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: jdUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "Job URL fetch failed.");
+        return;
+      }
+      setJd(data.text);
+      setStatus(data.message || "Fetched the job description from the URL.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runBaseline() {
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/baseline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cv: sourceCv }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "Baseline failed.");
+        return;
+      }
+      setBaseline(data.markdown);
+      setAfter(data.markdown);
+      setMode("baseline");
+      setChanges(data.changes || []);
+      setQuestions(data.questions || []);
+      setRejected(data.rejected || []);
+      setTailorMeta(null);
+      setStatus("Baseline ready. This is the source of truth for any later tailor.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runTailor() {
+    if (!baseline) {
+      setStatus("Run the baseline first. Tailoring starts from that baseline.");
+      return;
+    }
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/tailor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseline, jd, sourceCv }),
+      });
+      const data = (await res.json()) as TailorResult & { error?: string };
+      if (!res.ok) {
+        setStatus(data.error || "Tailor failed.");
+        return;
+      }
+      setAfter(data.markdown);
+      setMode("tailored");
+      setChanges(data.changes || []);
+      setQuestions(data.questions || []);
+      setTailorMeta(data);
+      setStatus(data.summary);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runExport() {
+    const markdown = afterMarkdown || baseline;
+    if (!markdown) {
+      setStatus("Run the baseline before exporting.");
+      return;
+    }
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format: exportFormat,
+          markdown,
+          title: "CV baseline",
+        }),
+      });
+      if (exportFormat === "markdown" || exportFormat === "pdf") {
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setStatus(data.message || "Export failed.");
+          return;
+        }
+        const blob = await res.blob();
+        const href = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = exportFormat === "pdf" ? "cv-baseline.pdf" : "cv-baseline.md";
+        link.click();
+        URL.revokeObjectURL(href);
+        setStatus(
+          exportFormat === "pdf"
+            ? "Downloaded a text PDF. Use Print view if you need on-screen bold in the PDF."
+            : "Downloaded Markdown.",
+        );
+        return;
+      }
+      const data = await res.json();
+      setStatus(data.message || "Export did not complete.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function printAfter() {
+    const markdown = afterMarkdown || baseline;
+    if (!markdown) {
+      setStatus("Run the baseline before printing.");
+      return;
+    }
+    const win = window.open("", "_blank");
+    if (!win) {
+      setStatus("The browser blocked the print window.");
+      return;
+    }
+    const html = markdown
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\n/g, "<br/>");
+    win.document.write(
+      `<html><head><title>CV print</title><style>body{font-family:Georgia,serif;padding:32px;line-height:1.45}strong{font-weight:700}</style></head><body>${html}</body></html>`,
+    );
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  const checklist = useMemo(() => {
+    return { changes, questions, rejected };
+  }, [changes, questions, rejected]);
+
+  return (
+    <div className="labs-shell min-h-screen">
+      <header className="border-b border-paper-200 bg-paper-soft/70 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="eyebrow text-warm-500">Quiet Achiever · Labs</p>
+            <h1 className="font-display text-2xl text-charcoal">CV tool</h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-warm-500">{email}</p>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={() => loadFixture("cv")}
+              disabled={busy}
+            >
+              Load Tim CV
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={() => loadFixture("jd")}
+              disabled={busy}
+            >
+              Load sample JD
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] bg-ember px-3 text-sm font-semibold text-paper"
+              onClick={runBaseline}
+              disabled={busy}
+            >
+              Run baseline
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] bg-ink px-3 text-sm font-semibold text-paper disabled:opacity-50"
+              onClick={runTailor}
+              disabled={busy || !baseline}
+            >
+              Tailor from baseline
+            </button>
+            <label className="flex items-center gap-2 text-sm">
+              Export
+              <select
+                className="h-9 rounded-[4px] border border-paper-200 bg-white px-2"
+                value={exportFormat}
+                onChange={(event) => setExportFormat(event.target.value)}
+              >
+                <option value="notion">Notion career page</option>
+                <option value="pdf">PDF</option>
+                <option value="markdown">Markdown</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={runExport}
+              disabled={busy}
+            >
+              Export
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={printAfter}
+            >
+              Print view
+            </button>
+            <form action="/api/cv-tool/logout" method="post">
+              <button type="submit" className="h-9 px-2 text-sm underline">
+                Sign out
+              </button>
+            </form>
+          </div>
+        </div>
+        <p className="mt-2 text-sm text-warm-700">
+          {status ||
+            "Baseline first. Tailor is optional and starts from the baseline. Missing facts stay questions."}
+        </p>
+        <p className="mt-1 text-xs text-warm-500">
+          Notion: {notionStatus.message} PDF download is a text PDF. Print view keeps bold. Google Docs is not offered.
+        </p>
+      </header>
+
+      <div className="grid gap-3 p-3 lg:grid-cols-4">
+        <section className={paneClass}>
+          <div className="border-b border-paper-200 px-3 py-2">
+            <p className="eyebrow text-warm-500">Job description</p>
+            <div className="mt-2 flex gap-2">
+              <input
+                className="h-9 min-w-0 flex-1 rounded-[4px] border border-paper-200 bg-white px-2 text-sm"
+                value={jdUrl}
+                onChange={(event) => setJdUrl(event.target.value)}
+                placeholder="Job URL"
+              />
+              <button
+                type="button"
+                className="h-9 rounded-[4px] border border-charcoal px-2 text-sm font-semibold"
+                onClick={fetchJd}
+                disabled={busy}
+              >
+                Fetch
+              </button>
+            </div>
+          </div>
+          <textarea
+            className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+            value={jd}
+            onChange={(event) => setJd(event.target.value)}
+            placeholder="Fetch a URL, load the sample JD, or paste the job description."
+          />
+        </section>
+
+        <section className={paneClass}>
+          <div className="border-b border-paper-200 px-3 py-2">
+            <p className="eyebrow text-warm-500">Before CV</p>
+            <label className="mt-2 block text-xs text-warm-500">
+              Upload a .txt or .md CV
+              <input
+                className="mt-1 block w-full text-xs"
+                type="file"
+                accept=".txt,.md,text/plain,text/markdown"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  setSourceCv(await file.text());
+                  setBaseline("");
+                  setAfter("");
+                  setMode("source");
+                }}
+              />
+            </label>
+          </div>
+          <textarea
+            className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+            value={sourceCv}
+            onChange={(event) => setSourceCv(event.target.value)}
+            placeholder="Paste a CV, or load Tim CV from the Project store."
+          />
+        </section>
+
+        <section className={paneClass}>
+          <div className="border-b border-paper-200 px-3 py-2">
+            <p className="eyebrow text-warm-500">
+              After CV {mode === "tailored" ? "· tailored" : mode === "baseline" ? "· baseline" : ""}
+            </p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto p-3">
+            {afterMarkdown ? (
+              <CvMarkdown markdown={afterMarkdown} />
+            ) : (
+              <p className="text-sm text-warm-500">Run the baseline to see the after CV.</p>
+            )}
+          </div>
+        </section>
+
+        <section className={paneClass}>
+          <div className="border-b border-paper-200 px-3 py-2">
+            <p className="eyebrow text-warm-500">Changes</p>
+          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
+            {tailorMeta ? (
+              <div className="border border-paper-200 bg-white/70 p-2 text-sm">
+                <p className="font-semibold text-charcoal">
+                  Score {tailorMeta.score.toFixed(1)} / 5
+                </p>
+                <p className="mt-1 text-xs text-warm-700">{tailorMeta.scoreNote}</p>
+                <p className="mt-1 text-xs text-warm-700">
+                  Fact check ({tailorMeta.factCheck.verdict}): {tailorMeta.factCheck.notes}
+                </p>
+              </div>
+            ) : null}
+            <div>
+              <p className="text-sm font-semibold text-charcoal">What changed</p>
+              {checklist.changes.length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No changes yet.</p>
+              ) : (
+                <ul className="mt-2 space-y-2">
+                  {checklist.changes.map((item) => (
+                    <li key={item.id} className="border border-paper-200 bg-white/70 p-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-ember">
+                        {sourceLabel(item.source)}
+                      </p>
+                      <p className="text-sm font-semibold text-charcoal">{item.label}</p>
+                      <p className="text-xs text-warm-700">{item.detail}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-charcoal">Missing-info questions</p>
+              {checklist.questions.length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No questions yet.</p>
+              ) : (
+                <ul className="mt-2 space-y-2">
+                  {checklist.questions.map((item) => (
+                    <li key={item.id} className="border border-paper-200 bg-white/70 p-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink">
+                        {sourceLabel(item.source)}
+                      </p>
+                      <p className="text-sm text-warm-700">{item.question}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {checklist.rejected.length ? (
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Not added</p>
+                <ul className="mt-2 list-disc pl-4 text-xs text-warm-700">
+                  {checklist.rejected.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {tailorMeta?.strengths.length ? (
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Strengths</p>
+                <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">
+                  {tailorMeta.strengths.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {tailorMeta?.gaps.length ? (
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Gaps</p>
+                <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">
+                  {tailorMeta.gaps.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
