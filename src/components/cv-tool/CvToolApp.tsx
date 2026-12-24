@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
 import { readCvToolMemory, writeCvToolMemory } from "@/lib/cv-tool/memory";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
@@ -40,7 +40,7 @@ export function CvToolApp({
 
   const afterMarkdown = mode === "source" ? "" : after;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const saved = readCvToolMemory();
     if (saved) {
       setJdUrl(saved.jdUrl);
