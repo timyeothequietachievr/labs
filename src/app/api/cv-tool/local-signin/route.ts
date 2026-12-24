@@ -6,19 +6,25 @@ import {
   setCvSessionCookie,
 } from "@/lib/cv-tool/auth";
 
+function redirectOnSameHost(request: Request, path: string) {
+  const host = request.headers.get("host") || "localhost";
+  const proto = request.headers.get("x-forwarded-proto") || "http";
+  return NextResponse.redirect(new URL(path, `${proto}://${host}`));
+}
+
 export async function GET(request: Request) {
   const session = await getCvSession();
   if (session) {
-    return NextResponse.redirect(new URL("/cv-tool", request.url));
+    return redirectOnSameHost(request, "/cv-tool");
   }
 
   const host = request.headers.get("host");
   const email = localTestAdminEmail(host);
   if (!email) {
-    return NextResponse.redirect(new URL("/cv-tool/login", request.url));
+    return redirectOnSameHost(request, "/cv-tool/login");
   }
 
   const token = await createCvSessionToken(email);
   await setCvSessionCookie(token);
-  return NextResponse.redirect(new URL("/cv-tool", request.url));
+  return redirectOnSameHost(request, "/cv-tool");
 }
