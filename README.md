@@ -17,7 +17,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### CV tool
 
-Admin CV baseline at [`/cv-tool`](http://localhost:3000/cv-tool). Sign in with `CV_TOOL_ADMIN_EMAIL` / `CV_TOOL_ADMIN_PASSWORD`, or an existing Labs coach session. Do not commit client CVs. The app can read Project-store fixtures at runtime when `CV_FIXTURE_ROOT` points at them; otherwise paste or upload a CV.
+Admin CV baseline at [`/cv-tool`](http://localhost:3000/cv-tool). In local development, if `CV_TOOL_ADMIN_EMAIL` and `CV_TOOL_ADMIN_PASSWORD` are set, opening `/cv-tool` signs in that test admin automatically. Outside local development, sign in with the CV tool admin account or an existing Labs coach session. If the local test admin env is missing, the login form stays available. Do not commit client CVs. The app can read Project-store fixtures at runtime when `CV_FIXTURE_ROOT` points at them; otherwise paste or upload a CV.
 
 ### Web Job Search
 

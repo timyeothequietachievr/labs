@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   Field,
@@ -7,7 +8,7 @@ import {
   JsEyebrow,
   inputClass,
 } from "@/components/job-search/ui";
-import { getCvSession } from "@/lib/cv-tool/auth";
+import { getCvSession, localTestAdminEmail } from "@/lib/cv-tool/auth";
 
 export default async function CvToolLoginPage({
   searchParams,
@@ -16,6 +17,8 @@ export default async function CvToolLoginPage({
 }) {
   const session = await getCvSession();
   if (session) redirect("/cv-tool");
+  const host = (await headers()).get("host");
+  if (localTestAdminEmail(host)) redirect("/api/cv-tool/local-signin");
   const params = await searchParams;
 
   return (

@@ -14,11 +14,29 @@ function secretKey() {
   return new TextEncoder().encode(secret);
 }
 
+const TIM_LOGIN = "tim@thequietachievr.com";
+
 export function getCvAdminCredentials() {
   const email = process.env.CV_TOOL_ADMIN_EMAIL;
   const password = process.env.CV_TOOL_ADMIN_PASSWORD;
   if (!email || !password) return null;
   return { email, password };
+}
+
+function isLocalHost(host: string | null) {
+  if (!host) return false;
+  const hostname = host.split(":")[0]?.replace(/^\[|\]$/g, "").toLowerCase();
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+export function localTestAdminEmail(host: string | null) {
+  if (process.env.NODE_ENV !== "development") return null;
+  if (!isLocalHost(host)) return null;
+  const creds = getCvAdminCredentials();
+  if (!creds) return null;
+  const email = creds.email.trim().toLowerCase();
+  if (!email || email === TIM_LOGIN) return null;
+  return email;
 }
 
 export function verifyCvAdmin(email: string, password: string) {
