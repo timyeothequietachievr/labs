@@ -3,6 +3,8 @@ import { requireCvAdmin } from "@/lib/cv-tool/auth";
 import { createNotionCareerPage, notionExportStatus } from "@/lib/cv-tool/notion-export";
 import { markdownToPdf } from "@/lib/cv-tool/pdf";
 
+export const runtime = "nodejs";
+
 export async function GET() {
   try {
     await requireCvAdmin();
@@ -14,7 +16,7 @@ export async function GET() {
     pdf: {
       wired: true,
       message:
-        "PDF export downloads a text PDF. Bold is preserved in the on-screen CV and in the print view.",
+        "PDF export downloads an A4 CV with bold name, section headings, and role titles.",
     },
     markdown: { wired: true, message: "Markdown export downloads the current after CV." },
     googleDocs: {
@@ -54,7 +56,7 @@ export async function POST(request: Request) {
   }
 
   if (body.format === "pdf") {
-    const pdf = markdownToPdf(markdown);
+    const pdf = await markdownToPdf(markdown);
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",

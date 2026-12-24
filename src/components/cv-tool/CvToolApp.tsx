@@ -180,7 +180,7 @@ export function CvToolApp({
         URL.revokeObjectURL(href);
         setStatus(
           exportFormat === "pdf"
-            ? "Downloaded a text PDF. Use Print view if you need on-screen bold in the PDF."
+            ? "Downloaded the CV PDF."
             : "Downloaded Markdown.",
         );
         return;
@@ -301,7 +301,7 @@ export function CvToolApp({
             "Baseline first. Tailor is optional and starts from the baseline. Missing facts stay questions."}
         </p>
         <p className="mt-1 text-xs text-warm-500">
-          Notion: {notionStatus.message} PDF download is a text PDF. Print view keeps bold. Google Docs is not offered.
+          Notion: {notionStatus.message} PDF download uses the ATS resume layout. Google Docs is not offered.
         </p>
       </header>
 
