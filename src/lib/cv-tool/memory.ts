@@ -1,0 +1,55 @@
+import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
+
+export const CV_TOOL_MEMORY_KEY = "labs.cv-tool.memory.v1";
+
+export type CvToolMemory = {
+  jdUrl: string;
+  jd: string;
+  sourceCv: string;
+  baseline: string;
+  after: string;
+  mode: "source" | "baseline" | "tailored";
+  changes: ChangeItem[];
+  questions: QuestionItem[];
+  rejected: string[];
+  tailorMeta: TailorResult | null;
+  exportFormat: string;
+};
+
+function isMode(value: unknown): value is CvToolMemory["mode"] {
+  return value === "source" || value === "baseline" || value === "tailored";
+}
+
+export function readCvToolMemory(): CvToolMemory | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CV_TOOL_MEMORY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CvToolMemory>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      jdUrl: typeof parsed.jdUrl === "string" ? parsed.jdUrl : "",
+      jd: typeof parsed.jd === "string" ? parsed.jd : "",
+      sourceCv: typeof parsed.sourceCv === "string" ? parsed.sourceCv : "",
+      baseline: typeof parsed.baseline === "string" ? parsed.baseline : "",
+      after: typeof parsed.after === "string" ? parsed.after : "",
+      mode: isMode(parsed.mode) ? parsed.mode : "source",
+      changes: Array.isArray(parsed.changes) ? parsed.changes : [],
+      questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+      rejected: Array.isArray(parsed.rejected) ? parsed.rejected : [],
+      tailorMeta: parsed.tailorMeta ?? null,
+      exportFormat: typeof parsed.exportFormat === "string" ? parsed.exportFormat : "notion",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeCvToolMemory(memory: CvToolMemory) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CV_TOOL_MEMORY_KEY, JSON.stringify(memory));
+  } catch {
+    // Quota or private-mode failures should not block editing.
+  }
+}

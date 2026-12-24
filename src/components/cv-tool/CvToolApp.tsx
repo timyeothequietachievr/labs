@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
+import { readCvToolMemory, writeCvToolMemory } from "@/lib/cv-tool/memory";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
 
 type ExportStatus = {
@@ -35,8 +36,57 @@ export function CvToolApp({
   const [status, setStatus] = useState("");
   const [exportFormat, setExportFormat] = useState("notion");
   const [busy, setBusy] = useState(false);
+  const [memoryReady, setMemoryReady] = useState(false);
 
   const afterMarkdown = mode === "source" ? "" : after;
+
+  useEffect(() => {
+    const saved = readCvToolMemory();
+    if (saved) {
+      setJdUrl(saved.jdUrl);
+      setJd(saved.jd);
+      setSourceCv(saved.sourceCv);
+      setBaseline(saved.baseline);
+      setAfter(saved.after);
+      setMode(saved.mode);
+      setChanges(saved.changes);
+      setQuestions(saved.questions);
+      setRejected(saved.rejected);
+      setTailorMeta(saved.tailorMeta);
+      setExportFormat(saved.exportFormat);
+    }
+    setMemoryReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!memoryReady) return;
+    writeCvToolMemory({
+      jdUrl,
+      jd,
+      sourceCv,
+      baseline,
+      after,
+      mode,
+      changes,
+      questions,
+      rejected,
+      tailorMeta,
+      exportFormat,
+    });
+  }, [
+    memoryReady,
+    jdUrl,
+    jd,
+    sourceCv,
+    baseline,
+    after,
+    mode,
+    changes,
+    questions,
+    rejected,
+    tailorMeta,
+    exportFormat,
+  ]);
 
   const paneClass =
     "flex min-h-[28rem] flex-col border border-paper-200 bg-paper-soft/80";
@@ -301,7 +351,7 @@ export function CvToolApp({
             "Baseline first. Tailor is optional and starts from the baseline. Missing facts stay questions."}
         </p>
         <p className="mt-1 text-xs text-warm-500">
-          Notion: {notionStatus.message} PDF download uses the ATS resume layout. Google Docs is not offered.
+          Notion: {notionStatus.message} PDF download uses the ATS resume layout. Google Docs is not offered. Edits stay in this browser after reload.
         </p>
       </header>
 
@@ -368,11 +418,22 @@ export function CvToolApp({
               After CV {mode === "tailored" ? "· tailored" : mode === "baseline" ? "· baseline" : ""}
             </p>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto p-3">
+          <div className="flex min-h-0 flex-1 flex-col">
             {afterMarkdown ? (
-              <CvMarkdown markdown={afterMarkdown} />
+              <>
+                <textarea
+                  className="min-h-[10rem] flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+                  value={after}
+                  onChange={(event) => setAfter(event.target.value)}
+                  aria-label="After CV"
+                  placeholder="Edit the after CV. Added text stays after reload."
+                />
+                <div className="min-h-0 flex-1 overflow-auto border-t border-paper-200 p-3">
+                  <CvMarkdown markdown={afterMarkdown} />
+                </div>
+              </>
             ) : (
-              <p className="text-sm text-warm-500">Run the baseline to see the after CV.</p>
+              <p className="p-3 text-sm text-warm-500">Run the baseline to see the after CV.</p>
             )}
           </div>
         </section>
