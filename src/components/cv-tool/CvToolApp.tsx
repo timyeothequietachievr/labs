@@ -486,30 +486,7 @@ export function CvToolApp({
               </button>
             </div>
           </div>
-          <div className="flex items-center justify-between border-b border-paper-200 px-3 py-1">
-            <button
-              type="button"
-              className="text-xs underline"
-              onClick={() => setJdEditing((value) => !value)}
-            >
-              {jdEditing ? "Show formatted job description" : "Edit job description"}
-            </button>
-          </div>
-          {jdEditing || !jd.trim() ? (
-            <textarea
-              className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
-              value={jd}
-              onChange={(event) => setJd(event.target.value)}
-              onBlur={() => {
-                setJdEditing(false);
-                void refreshKeywords(jd, jdUrl, highlights);
-              }}
-              placeholder="Fetch a URL, load the sample JD, or paste the job description."
-            />
-          ) : (
-            <JdReview jd={jd} keywords={keywords} onHighlight={saveHighlight} />
-          )}
-          <div className="border-t border-paper-200 p-3">
+          <div className="border-b border-paper-200 p-3">
             <p className="eyebrow text-warm-500">Keywords</p>
             <div className="mt-2 space-y-3">
               <div>
@@ -546,6 +523,29 @@ export function CvToolApp({
               </div>
             </div>
           </div>
+          <div className="flex items-center justify-between border-b border-paper-200 px-3 py-1">
+            <button
+              type="button"
+              className="text-xs underline"
+              onClick={() => setJdEditing((value) => !value)}
+            >
+              {jdEditing ? "Show formatted job description" : "Edit job description"}
+            </button>
+          </div>
+          {jdEditing || !jd.trim() ? (
+            <textarea
+              className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+              value={jd}
+              onChange={(event) => setJd(event.target.value)}
+              onBlur={() => {
+                setJdEditing(false);
+                void refreshKeywords(jd, jdUrl, highlights);
+              }}
+              placeholder="Fetch a URL, load the sample JD, or paste the job description."
+            />
+          ) : (
+            <JdReview jd={jd} keywords={keywords} onHighlight={saveHighlight} />
+          )}
         </section>
 
         <section className={paneClass}>
