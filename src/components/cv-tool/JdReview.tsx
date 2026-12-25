@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { escapeRegExp } from "@/lib/cv-tool/text";
+import { JdKeywordText } from "@/components/cv-tool/JdKeywordText";
 import { keywordKey, type CvKeyword, type KeywordPriority } from "@/lib/cv-tool/keywords";
 
 type JdLine = {
@@ -29,39 +29,8 @@ function classifyLine(line: string, index: number, lines: string[]): JdLine | nu
   return { kind: "p", text: trimmed };
 }
 
-function highlightKeywords(text: string, keywords: CvKeyword[]) {
-  const ordered = [...keywords]
-    .map((keyword) => keyword.text)
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length);
-  if (!ordered.length) return [{ text, bold: false }];
-  const re = new RegExp(`\\b(${ordered.map(escapeRegExp).join("|")})\\b`, "gi");
-  const parts: { text: string; bold: boolean }[] = [];
-  let last = 0;
-  for (const match of text.matchAll(re)) {
-    const index = match.index ?? 0;
-    if (index > last) parts.push({ text: text.slice(last, index), bold: false });
-    parts.push({ text: match[0], bold: true });
-    last = index + match[0].length;
-  }
-  if (last < text.length) parts.push({ text: text.slice(last), bold: false });
-  return parts.length ? parts : [{ text, bold: false }];
-}
-
 function LineText({ text, keywords }: { text: string; keywords: CvKeyword[] }) {
-  return (
-    <>
-      {highlightKeywords(text, keywords).map((part, index) =>
-        part.bold ? (
-          <strong key={index} className="font-bold text-charcoal">
-            {part.text}
-          </strong>
-        ) : (
-          <span key={index}>{part.text}</span>
-        ),
-      )}
-    </>
-  );
+  return <JdKeywordText text={text} keywords={keywords} />;
 }
 
 export function JdReview({

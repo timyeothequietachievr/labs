@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { JdReview } from "@/components/cv-tool/JdReview";
+import { PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import {
   boldKeywordsInMarkdown,
   keywordKey,
@@ -20,6 +22,31 @@ type ExportStatus = {
 
 function sourceLabel(source: "tim" | "jobbie") {
   return source === "tim" ? "Tim recommends" : "Jobbie recommends";
+}
+
+function PaneToggle({
+  open,
+  label,
+  onToggle,
+}: {
+  open: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-charcoal hover:bg-white"
+      aria-expanded={open}
+      aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+      title={open ? `Collapse ${label}` : `Expand ${label}`}
+      onClick={onToggle}
+    >
+      <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-90" : ""}`} fill="none">
+        <path d="M6 3.5 11 8 6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
 }
 
 function CopyIcon() {
@@ -143,7 +170,7 @@ export function CvToolApp({
   }, [memoryReady]);
 
   const paneClass =
-    "flex min-h-[28rem] flex-col border border-paper-200 bg-paper-soft/80";
+    "flex min-h-0 flex-col border border-paper-200 bg-paper-soft/80";
 
   async function loadFixture(kind: "cv" | "jd") {
     setBusy(true);
@@ -445,6 +472,12 @@ export function CvToolApp({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-xs text-warm-500">{email}</p>
+            <Link
+              href="/cv-tool/keyword-prototypes"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold leading-9"
+            >
+              Keyword layouts
+            </Link>
             <button
               type="button"
               className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
@@ -520,9 +553,9 @@ export function CvToolApp({
         </p>
       </header>
 
-      <div className="flex items-stretch gap-0 p-3">
-        <div className="grid min-w-0 flex-1 gap-3 lg:grid-cols-2">
-        <section className={paneClass}>
+      <div className="flex h-[calc(100vh-9rem)] items-stretch gap-0 p-3">
+        <div className="grid min-h-0 min-w-0 flex-1 gap-3 lg:grid-cols-2">
+        <section className={`${paneClass} h-full`}>
           <div className="border-b border-paper-200 px-3 py-2">
             <p className="eyebrow text-warm-500">Job description</p>
             <div className="mt-2 flex gap-2">
@@ -546,7 +579,9 @@ export function CvToolApp({
             <p className="eyebrow text-warm-500">Keywords</p>
             <div className="mt-2 space-y-3">
               <div>
-                <p className="text-sm font-semibold text-charcoal">Priority 1</p>
+                <p>
+                  <PriorityTitle priority={1} />
+                </p>
                 {keywords.filter((keyword) => keyword.priority === 1).length === 0 ? (
                   <p className="mt-1 text-sm text-warm-500">No Priority 1 keywords yet.</p>
                 ) : (
@@ -578,7 +613,9 @@ export function CvToolApp({
                 )}
               </div>
               <div>
-                <p className="text-sm font-semibold text-charcoal">Priority 2</p>
+                <p>
+                  <PriorityTitle priority={2} />
+                </p>
                 {keywords.filter((keyword) => keyword.priority === 2).length === 0 ? (
                   <p className="mt-1 text-sm text-warm-500">No Priority 2 keywords yet.</p>
                 ) : (
@@ -636,18 +673,11 @@ export function CvToolApp({
           )}
         </section>
 
-        <div className="flex min-w-0 flex-col gap-3">
-        <section className={`${paneClass} ${beforeOpen ? "" : "min-h-0"}`}>
-          <div className="flex items-center justify-between border-b border-paper-200 px-3 py-2">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+        <section className={`${paneClass} ${beforeOpen ? "min-h-0 flex-1" : "shrink-0"}`}>
+          <div className="flex items-center gap-1.5 border-b border-paper-200 px-3 py-2">
+            <PaneToggle open={beforeOpen} label="Before CV" onToggle={() => setBeforeOpen((open) => !open)} />
             <p className="eyebrow text-warm-500">Before CV</p>
-            <button
-              type="button"
-              className="text-xs font-semibold underline"
-              aria-expanded={beforeOpen}
-              onClick={() => setBeforeOpen((open) => !open)}
-            >
-              {beforeOpen ? "Hide" : "Show"}
-            </button>
           </div>
           {beforeOpen ? (
             <>
@@ -678,9 +708,10 @@ export function CvToolApp({
           ) : null}
         </section>
 
-        <section className={`${paneClass} ${afterOpen ? "" : "min-h-0"}`}>
+        <section className={`${paneClass} ${afterOpen ? "min-h-0 flex-1" : "shrink-0"}`} data-panel="after-cv">
           <div className="border-b border-paper-200 px-3 py-2">
             <div className="flex items-center gap-1.5">
+              <PaneToggle open={afterOpen} label="After CV" onToggle={() => setAfterOpen((open) => !open)} />
               <p className="eyebrow text-warm-500">
                 After CV {mode === "tailored" ? "· tailored" : mode === "baseline" ? "· baseline" : ""}
               </p>
@@ -699,14 +730,6 @@ export function CvToolApp({
                   Copied
                 </span>
               ) : null}
-              <button
-                type="button"
-                className="ml-auto text-xs font-semibold underline"
-                aria-expanded={afterOpen}
-                onClick={() => setAfterOpen((open) => !open)}
-              >
-                {afterOpen ? "Hide" : "Show"}
-              </button>
             </div>
           </div>
           {afterOpen ? (
