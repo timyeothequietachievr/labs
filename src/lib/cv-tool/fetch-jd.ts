@@ -15,8 +15,12 @@ function htmlToText(html: string) {
     html
       .replace(/<script[\s\S]*?<\/script>/gi, " ")
       .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<h1\b[^>]*>/gi, "\n# ")
+      .replace(/<h2\b[^>]*>/gi, "\n## ")
+      .replace(/<h3\b[^>]*>/gi, "\n### ")
       .replace(/<\/(p|div|h[1-6]|li|tr|br|hr)[^>]*>/gi, "\n")
       .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<li\b[^>]*>/gi, "\n- ")
       .replace(/<[^>]+>/g, " "),
   )
     .split("\n")
@@ -52,7 +56,6 @@ function jobPostingFromHtml(html: string) {
 
 export async function fetchCvJobDescription(url: string) {
   const plain = await fetchJobDescriptionText(url);
-  if (plain && plain.length >= 400) return plain;
 
   try {
     const res = await fetch(url, {
@@ -66,7 +69,11 @@ export async function fetchCvJobDescription(url: string) {
     });
     if (!res.ok) return plain;
     const html = await res.text();
-    return jobPostingFromHtml(html) || plain;
+    const structured = jobPostingFromHtml(html);
+    const headed = htmlToText(html);
+    if (structured && structured.length >= 120) return structured;
+    if (headed.length >= 400) return headed.slice(0, 40000);
+    return plain;
   } catch {
     return plain;
   }

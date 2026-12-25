@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { JdReview } from "@/components/cv-tool/JdReview";
+import { boldKeywordsInMarkdown, type CvKeyword, type KeywordPriority } from "@/lib/cv-tool/keywords";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
 import { readCvToolMemory, writeCvToolMemory } from "@/lib/cv-tool/memory";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
@@ -12,20 +14,6 @@ type ExportStatus = {
 
 function sourceLabel(source: "tim" | "jobbie") {
   return source === "tim" ? "Tim recommends" : "Jobbie recommends";
-}
-
-function afterCvPlainText(markdown: string) {
-  return markdown
-    .replace(/\r/g, "")
-    .split("\n")
-    .map((line) =>
-      line
-        .replace(/^#{1,3}\s+/, "")
-        .replace(/^- /, "")
-        .replace(/\*\*([^*]+)\*\*/g, "$1"),
-    )
-    .join("\n")
-    .trim();
 }
 
 function CopyIcon() {
@@ -65,6 +53,9 @@ export function CvToolApp({
   const [busy, setBusy] = useState(false);
   const [memoryReady, setMemoryReady] = useState(false);
   const [copiedAfter, setCopiedAfter] = useState(false);
+  const [keywords, setKeywords] = useState<CvKeyword[]>([]);
+  const [highlights, setHighlights] = useState<CvKeyword[]>([]);
+  const [jdEditing, setJdEditing] = useState(false);
   const copiedTimer = useRef<number | null>(null);
 
   const afterMarkdown = mode === "source" ? "" : after;
@@ -83,6 +74,8 @@ export function CvToolApp({
       setRejected(saved.rejected);
       setTailorMeta(saved.tailorMeta);
       setExportFormat(saved.exportFormat);
+      setKeywords(saved.keywords);
+      setHighlights(saved.highlights);
     }
     setMemoryReady(true);
   }, []);
@@ -101,6 +94,8 @@ export function CvToolApp({
       rejected,
       tailorMeta,
       exportFormat,
+      keywords,
+      highlights,
     });
   }, [
     memoryReady,
@@ -115,6 +110,8 @@ export function CvToolApp({
     rejected,
     tailorMeta,
     exportFormat,
+    keywords,
+    highlights,
   ]);
 
   useEffect(() => {
@@ -122,6 +119,13 @@ export function CvToolApp({
       if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!memoryReady || !jd.trim() || keywords.length) return;
+    void refreshKeywords(jd, jdUrl, highlights);
+    // Restore keywords for a saved job description that predates the keyword library.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryReady]);
 
   const paneClass =
     "flex min-h-[28rem] flex-col border border-paper-200 bg-paper-soft/80";
@@ -148,6 +152,8 @@ export function CvToolApp({
       } else {
         setJd(data.text);
         if (data.url) setJdUrl(data.url);
+        setJdEditing(false);
+        await refreshKeywords(data.text, data.url || jdUrl, highlights);
         setStatus("Loaded the sample Lightspeed job description.");
       }
     } finally {
@@ -170,6 +176,8 @@ export function CvToolApp({
         return;
       }
       setJd(data.text);
+      setJdEditing(false);
+      await refreshKeywords(data.text, jdUrl, highlights);
       setStatus(data.message || "Fetched the job description from the URL.");
     } finally {
       setBusy(false);
@@ -214,7 +222,12 @@ export function CvToolApp({
       const res = await fetch("/api/cv-tool/tailor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseline, jd, sourceCv }),
+        body: JSON.stringify({
+          baseline,
+          jd,
+          sourceCv,
+          keywords: keywords.map((keyword) => keyword.text),
+        }),
       });
       const data = (await res.json()) as TailorResult & { error?: string };
       if (!res.ok) {
@@ -277,8 +290,53 @@ export function CvToolApp({
     }
   }
 
+  async function refreshKeywords(nextJd: string, url: string, nextHighlights: CvKeyword[]) {
+    if (!nextJd.trim()) {
+      setKeywords([]);
+      return;
+    }
+    const res = await fetch("/api/cv-tool/keywords", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, jd: nextJd, highlights: nextHighlights, save: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) return;
+    const nextKeywords = (data.keywords || []) as CvKeyword[];
+    setKeywords(nextKeywords);
+    setMode((currentMode) => {
+      if (currentMode === "tailored") {
+        setAfter((current) =>
+          current
+            ? boldKeywordsInMarkdown(current, nextKeywords.map((keyword) => keyword.text))
+            : current,
+        );
+      }
+      return currentMode;
+    });
+  }
+
+  async function saveHighlight(text: string, priority: KeywordPriority) {
+    const cleaned = text.replace(/\s+/g, " ").trim();
+    if (!cleaned || !jd.toLowerCase().includes(cleaned.toLowerCase())) {
+      setStatus("Highlight text that appears in the job description.");
+      return;
+    }
+    const nextHighlights = [
+      ...highlights.filter((item) => item.text.toLowerCase() !== cleaned.toLowerCase()),
+      { text: cleaned, priority, source: "highlight" as const },
+    ];
+    setHighlights(nextHighlights);
+    await refreshKeywords(jd, jdUrl, nextHighlights);
+    setStatus(
+      priority === 1
+        ? `Saved "${cleaned}" as Priority 1.`
+        : `Saved "${cleaned}" as Priority 2.`,
+    );
+  }
+
   async function copyAfterCv() {
-    const text = afterCvPlainText(afterMarkdown);
+    const text = afterMarkdown;
     if (!text) {
       setStatus("Run the baseline before copying the after CV.");
       return;
@@ -428,12 +486,66 @@ export function CvToolApp({
               </button>
             </div>
           </div>
-          <textarea
-            className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
-            value={jd}
-            onChange={(event) => setJd(event.target.value)}
-            placeholder="Fetch a URL, load the sample JD, or paste the job description."
-          />
+          <div className="flex items-center justify-between border-b border-paper-200 px-3 py-1">
+            <button
+              type="button"
+              className="text-xs underline"
+              onClick={() => setJdEditing((value) => !value)}
+            >
+              {jdEditing ? "Show formatted job description" : "Edit job description"}
+            </button>
+          </div>
+          {jdEditing || !jd.trim() ? (
+            <textarea
+              className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+              value={jd}
+              onChange={(event) => setJd(event.target.value)}
+              onBlur={() => {
+                setJdEditing(false);
+                void refreshKeywords(jd, jdUrl, highlights);
+              }}
+              placeholder="Fetch a URL, load the sample JD, or paste the job description."
+            />
+          ) : (
+            <JdReview jd={jd} keywords={keywords} onHighlight={saveHighlight} />
+          )}
+          <div className="border-t border-paper-200 p-3">
+            <p className="eyebrow text-warm-500">Keywords</p>
+            <div className="mt-2 space-y-3">
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Priority 1</p>
+                {keywords.filter((keyword) => keyword.priority === 1).length === 0 ? (
+                  <p className="mt-1 text-sm text-warm-500">No Priority 1 keywords yet.</p>
+                ) : (
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {keywords
+                      .filter((keyword) => keyword.priority === 1)
+                      .map((keyword) => (
+                        <li key={`p1-${keyword.text}`} className="text-sm font-bold text-charcoal">
+                          {keyword.text}
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Priority 2</p>
+                {keywords.filter((keyword) => keyword.priority === 2).length === 0 ? (
+                  <p className="mt-1 text-sm text-warm-500">No Priority 2 keywords yet.</p>
+                ) : (
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {keywords
+                      .filter((keyword) => keyword.priority === 2)
+                      .map((keyword) => (
+                        <li key={`p2-${keyword.text}`} className="text-sm font-bold text-charcoal">
+                          {keyword.text}
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
         </section>
 
         <section className={paneClass}>
@@ -489,18 +601,9 @@ export function CvToolApp({
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
             {afterMarkdown ? (
-              <>
-                <textarea
-                  className="min-h-[10rem] flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
-                  value={after}
-                  onChange={(event) => setAfter(event.target.value)}
-                  aria-label="After CV"
-                  placeholder="Edit the after CV. Added text stays after reload."
-                />
-                <div className="min-h-0 flex-1 overflow-auto border-t border-paper-200 p-3">
-                  <CvMarkdown markdown={afterMarkdown} />
-                </div>
-              </>
+              <div className="min-h-0 flex-1 overflow-auto p-3" aria-label="After CV">
+                <CvMarkdown markdown={afterMarkdown} />
+              </div>
             ) : (
               <p className="p-3 text-sm text-warm-500">Run the baseline to see the after CV.</p>
             )}

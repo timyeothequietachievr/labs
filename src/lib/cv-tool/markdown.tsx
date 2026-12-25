@@ -47,17 +47,17 @@ export function CvMarkdown({ markdown }: { markdown: string }) {
     if (!line.trim()) return;
     if (line.startsWith("# ")) {
       nodes.push(
-        <h2 key={index} className="font-display text-2xl text-charcoal">
+        <h1 key={index} className="font-display text-[28px] leading-tight text-charcoal">
           {inline(line.slice(2), `h1-${index}`)}
-        </h2>,
+        </h1>,
       );
       return;
     }
     if (line.startsWith("## ")) {
       nodes.push(
-        <h3 key={index} className="mt-4 font-display text-lg text-ink">
+        <h2 key={index} className="mt-4 font-display text-xl text-ink">
           {inline(line.slice(3), `h2-${index}`)}
-        </h3>,
+        </h2>,
       );
       return;
     }

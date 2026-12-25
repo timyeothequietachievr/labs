@@ -1,3 +1,4 @@
+import type { CvKeyword } from "@/lib/cv-tool/keywords";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
 
 export const CV_TOOL_MEMORY_KEY = "labs.cv-tool.memory.v1";
@@ -14,6 +15,8 @@ export type CvToolMemory = {
   rejected: string[];
   tailorMeta: TailorResult | null;
   exportFormat: string;
+  keywords: CvKeyword[];
+  highlights: CvKeyword[];
 };
 
 function isMode(value: unknown): value is CvToolMemory["mode"] {
@@ -39,6 +42,8 @@ export function readCvToolMemory(): CvToolMemory | null {
       rejected: Array.isArray(parsed.rejected) ? parsed.rejected : [],
       tailorMeta: parsed.tailorMeta ?? null,
       exportFormat: typeof parsed.exportFormat === "string" ? parsed.exportFormat : "notion",
+      keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
+      highlights: Array.isArray(parsed.highlights) ? parsed.highlights : [],
     };
   } catch {
     return null;
