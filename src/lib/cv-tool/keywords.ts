@@ -11,8 +11,13 @@ export type CvKeyword = {
 export type KeywordLibraryEntry = {
   id: string;
   url: string;
+  urls?: string[];
+  requisitionId?: string;
+  employer?: string;
+  title?: string;
   jd: string;
   keywords: CvKeyword[];
+  dismissed?: string[];
   updatedAt: string;
 };
 
@@ -170,6 +175,15 @@ export function boldKeywordsInMarkdown(markdown: string, keywords: string[]) {
   for (const term of ordered) {
     const re = new RegExp(`(?<!\\*)\\b(${escapeRegExp(term)})\\b(?!\\*)`, "gi");
     text = text.replace(re, "**$1**");
+  }
+  return text;
+}
+
+export function unboldKeywordsInMarkdown(markdown: string, keywords: string[]) {
+  let text = markdown;
+  for (const term of keywords.map(normalizeKeyword).filter(Boolean)) {
+    const re = new RegExp(`\\*\\*(${escapeRegExp(term)})\\*\\*`, "gi");
+    text = text.replace(re, "$1");
   }
   return text;
 }

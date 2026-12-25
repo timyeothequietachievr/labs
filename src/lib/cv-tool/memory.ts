@@ -17,6 +17,7 @@ export type CvToolMemory = {
   exportFormat: string;
   keywords: CvKeyword[];
   highlights: CvKeyword[];
+  dismissed: string[];
 };
 
 function isMode(value: unknown): value is CvToolMemory["mode"] {
@@ -44,6 +45,7 @@ export function readCvToolMemory(): CvToolMemory | null {
       exportFormat: typeof parsed.exportFormat === "string" ? parsed.exportFormat : "notion",
       keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
       highlights: Array.isArray(parsed.highlights) ? parsed.highlights : [],
+      dismissed: Array.isArray(parsed.dismissed) ? parsed.dismissed : [],
     };
   } catch {
     return null;

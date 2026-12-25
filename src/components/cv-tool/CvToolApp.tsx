@@ -2,7 +2,13 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { JdReview } from "@/components/cv-tool/JdReview";
-import { boldKeywordsInMarkdown, type CvKeyword, type KeywordPriority } from "@/lib/cv-tool/keywords";
+import {
+  boldKeywordsInMarkdown,
+  keywordKey,
+  unboldKeywordsInMarkdown,
+  type CvKeyword,
+  type KeywordPriority,
+} from "@/lib/cv-tool/keywords";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
 import { readCvToolMemory, writeCvToolMemory } from "@/lib/cv-tool/memory";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
@@ -55,7 +61,11 @@ export function CvToolApp({
   const [copiedAfter, setCopiedAfter] = useState(false);
   const [keywords, setKeywords] = useState<CvKeyword[]>([]);
   const [highlights, setHighlights] = useState<CvKeyword[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const [jdEditing, setJdEditing] = useState(false);
+  const [beforeOpen, setBeforeOpen] = useState(true);
+  const [afterOpen, setAfterOpen] = useState(true);
+  const [changesOpen, setChangesOpen] = useState(true);
   const copiedTimer = useRef<number | null>(null);
 
   const afterMarkdown = mode === "source" ? "" : after;
@@ -76,6 +86,9 @@ export function CvToolApp({
       setExportFormat(saved.exportFormat);
       setKeywords(saved.keywords);
       setHighlights(saved.highlights);
+      setDismissed(saved.dismissed);
+      setBeforeOpen(!saved.sourceCv.trim());
+      setAfterOpen(true);
     }
     setMemoryReady(true);
   }, []);
@@ -96,6 +109,7 @@ export function CvToolApp({
       exportFormat,
       keywords,
       highlights,
+      dismissed,
     });
   }, [
     memoryReady,
@@ -112,6 +126,7 @@ export function CvToolApp({
     exportFormat,
     keywords,
     highlights,
+    dismissed,
   ]);
 
   useEffect(() => {
@@ -121,8 +136,8 @@ export function CvToolApp({
   }, []);
 
   useEffect(() => {
-    if (!memoryReady || !jd.trim() || keywords.length) return;
-    void refreshKeywords(jd, jdUrl, highlights);
+    if (!memoryReady || !jd.trim()) return;
+    void refreshKeywords(jd, jdUrl);
     // Restore keywords for a saved job description that predates the keyword library.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memoryReady]);
@@ -153,7 +168,7 @@ export function CvToolApp({
         setJd(data.text);
         if (data.url) setJdUrl(data.url);
         setJdEditing(false);
-        await refreshKeywords(data.text, data.url || jdUrl, highlights);
+        await refreshKeywords(data.text, data.url || jdUrl);
         setStatus("Loaded the sample Lightspeed job description.");
       }
     } finally {
@@ -177,7 +192,7 @@ export function CvToolApp({
       }
       setJd(data.text);
       setJdEditing(false);
-      await refreshKeywords(data.text, jdUrl, highlights);
+      await refreshKeywords(data.text, jdUrl);
       setStatus(data.message || "Fetched the job description from the URL.");
     } finally {
       setBusy(false);
@@ -205,6 +220,8 @@ export function CvToolApp({
       setQuestions(data.questions || []);
       setRejected(data.rejected || []);
       setTailorMeta(null);
+      setBeforeOpen(false);
+      setAfterOpen(true);
       setStatus("Baseline ready. This is the source of truth for any later tailor.");
     } finally {
       setBusy(false);
@@ -290,7 +307,18 @@ export function CvToolApp({
     }
   }
 
-  async function refreshKeywords(nextJd: string, url: string, nextHighlights: CvKeyword[]) {
+  function applyKeywordMarks(nextKeywords: CvKeyword[], removed: string[] = []) {
+    setAfter((current) => {
+      if (!current) return current;
+      const cleared = removed.length ? unboldKeywordsInMarkdown(current, removed) : current;
+      return boldKeywordsInMarkdown(
+        cleared,
+        nextKeywords.map((keyword) => keyword.text),
+      );
+    });
+  }
+
+  async function refreshKeywords(nextJd: string, url: string) {
     if (!nextJd.trim()) {
       setKeywords([]);
       return;
@@ -298,41 +326,68 @@ export function CvToolApp({
     const res = await fetch("/api/cv-tool/keywords", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, jd: nextJd, highlights: nextHighlights, save: true }),
+      body: JSON.stringify({ url, jd: nextJd, save: true }),
     });
     const data = await res.json();
     if (!res.ok) return;
     const nextKeywords = (data.keywords || []) as CvKeyword[];
     setKeywords(nextKeywords);
-    setMode((currentMode) => {
-      if (currentMode === "tailored") {
-        setAfter((current) =>
-          current
-            ? boldKeywordsInMarkdown(current, nextKeywords.map((keyword) => keyword.text))
-            : current,
-        );
-      }
-      return currentMode;
-    });
+    setDismissed(Array.isArray(data.dismissed) ? data.dismissed : []);
+    setHighlights(nextKeywords.filter((keyword) => keyword.source === "highlight"));
+    applyKeywordMarks(nextKeywords);
+    if (data.ambiguous && data.message) setStatus(data.message);
   }
 
-  async function saveHighlight(text: string, priority: KeywordPriority) {
+  async function saveKeywords(nextKeywords: CvKeyword[], nextDismissed: string[], removed: string[] = []) {
+    setKeywords(nextKeywords);
+    setDismissed(nextDismissed);
+    setHighlights(nextKeywords.filter((keyword) => keyword.source === "highlight"));
+    applyKeywordMarks(nextKeywords, removed);
+    const res = await fetch("/api/cv-tool/keywords", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: jdUrl,
+        jd,
+        keywords: nextKeywords,
+        dismissed: nextDismissed,
+        replace: true,
+        save: true,
+      }),
+    });
+    const data = await res.json();
+    if (data.ambiguous && data.message) setStatus(data.message);
+  }
+
+  async function setKeywordPriority(text: string, priority: KeywordPriority | null) {
     const cleaned = text.replace(/\s+/g, " ").trim();
     if (!cleaned || !jd.toLowerCase().includes(cleaned.toLowerCase())) {
       setStatus("Highlight text that appears in the job description.");
       return;
     }
-    const nextHighlights = [
-      ...highlights.filter((item) => item.text.toLowerCase() !== cleaned.toLowerCase()),
-      { text: cleaned, priority, source: "highlight" as const },
-    ];
-    setHighlights(nextHighlights);
-    await refreshKeywords(jd, jdUrl, nextHighlights);
-    setStatus(
-      priority === 1
-        ? `Saved "${cleaned}" as Priority 1.`
-        : `Saved "${cleaned}" as Priority 2.`,
-    );
+    const key = keywordKey(cleaned);
+    if (!priority) {
+      const nextKeywords = keywords.filter((keyword) => keywordKey(keyword.text) !== key);
+      const nextDismissed = [...new Set([...dismissed, cleaned])];
+      await saveKeywords(nextKeywords, nextDismissed, [cleaned]);
+      setStatus(`Removed "${cleaned}" as a keyword.`);
+      return;
+    }
+    const existing = keywords.find((keyword) => keywordKey(keyword.text) === key);
+    const nextKeywords = existing
+      ? keywords.map((keyword) =>
+          keywordKey(keyword.text) === key
+            ? { ...keyword, text: cleaned, priority, source: "highlight" as const }
+            : keyword,
+        )
+      : [...keywords, { text: cleaned, priority, source: "highlight" as const }];
+    const nextDismissed = dismissed.filter((item) => keywordKey(item) !== key);
+    await saveKeywords(nextKeywords, nextDismissed);
+    setStatus(priority === 1 ? `Saved "${cleaned}" as Priority 1.` : `Saved "${cleaned}" as Priority 2.`);
+  }
+
+  async function removeKeyword(text: string) {
+    await setKeywordPriority(text, null);
   }
 
   async function copyAfterCv() {
@@ -465,7 +520,8 @@ export function CvToolApp({
         </p>
       </header>
 
-      <div className="grid gap-3 p-3 lg:grid-cols-4">
+      <div className="flex items-stretch gap-0 p-3">
+        <div className="grid min-w-0 flex-1 gap-3 lg:grid-cols-2">
         <section className={paneClass}>
           <div className="border-b border-paper-200 px-3 py-2">
             <p className="eyebrow text-warm-500">Job description</p>
@@ -494,12 +550,28 @@ export function CvToolApp({
                 {keywords.filter((keyword) => keyword.priority === 1).length === 0 ? (
                   <p className="mt-1 text-sm text-warm-500">No Priority 1 keywords yet.</p>
                 ) : (
-                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                  <ul className="mt-1 space-y-1">
                     {keywords
                       .filter((keyword) => keyword.priority === 1)
                       .map((keyword) => (
-                        <li key={`p1-${keyword.text}`} className="text-sm font-bold text-charcoal">
-                          {keyword.text}
+                        <li key={`p1-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
+                          <span className="min-w-0 flex-1">{keyword.text}</span>
+                          <button
+                            type="button"
+                            className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                            onClick={() => void setKeywordPriority(keyword.text, 2)}
+                          >
+                            P2
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
+                            aria-label={`Delete keyword ${keyword.text}`}
+                            title={`Delete keyword ${keyword.text}`}
+                            onClick={() => void removeKeyword(keyword.text)}
+                          >
+                            ×
+                          </button>
                         </li>
                       ))}
                   </ul>
@@ -510,12 +582,28 @@ export function CvToolApp({
                 {keywords.filter((keyword) => keyword.priority === 2).length === 0 ? (
                   <p className="mt-1 text-sm text-warm-500">No Priority 2 keywords yet.</p>
                 ) : (
-                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                  <ul className="mt-1 space-y-1">
                     {keywords
                       .filter((keyword) => keyword.priority === 2)
                       .map((keyword) => (
-                        <li key={`p2-${keyword.text}`} className="text-sm font-bold text-charcoal">
-                          {keyword.text}
+                        <li key={`p2-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
+                          <span className="min-w-0 flex-1">{keyword.text}</span>
+                          <button
+                            type="button"
+                            className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                            onClick={() => void setKeywordPriority(keyword.text, 1)}
+                          >
+                            P1
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
+                            aria-label={`Delete keyword ${keyword.text}`}
+                            title={`Delete keyword ${keyword.text}`}
+                            onClick={() => void removeKeyword(keyword.text)}
+                          >
+                            ×
+                          </button>
                         </li>
                       ))}
                   </ul>
@@ -539,44 +627,58 @@ export function CvToolApp({
               onChange={(event) => setJd(event.target.value)}
               onBlur={() => {
                 setJdEditing(false);
-                void refreshKeywords(jd, jdUrl, highlights);
+                void refreshKeywords(jd, jdUrl);
               }}
               placeholder="Fetch a URL, load the sample JD, or paste the job description."
             />
           ) : (
-            <JdReview jd={jd} keywords={keywords} onHighlight={saveHighlight} />
+            <JdReview jd={jd} keywords={keywords} onKeywordPriority={setKeywordPriority} />
           )}
         </section>
 
-        <section className={paneClass}>
-          <div className="border-b border-paper-200 px-3 py-2">
+        <div className="flex min-w-0 flex-col gap-3">
+        <section className={`${paneClass} ${beforeOpen ? "" : "min-h-0"}`}>
+          <div className="flex items-center justify-between border-b border-paper-200 px-3 py-2">
             <p className="eyebrow text-warm-500">Before CV</p>
-            <label className="mt-2 block text-xs text-warm-500">
-              Upload a .txt or .md CV
-              <input
-                className="mt-1 block w-full text-xs"
-                type="file"
-                accept=".txt,.md,text/plain,text/markdown"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  setSourceCv(await file.text());
-                  setBaseline("");
-                  setAfter("");
-                  setMode("source");
-                }}
-              />
-            </label>
+            <button
+              type="button"
+              className="text-xs font-semibold underline"
+              aria-expanded={beforeOpen}
+              onClick={() => setBeforeOpen((open) => !open)}
+            >
+              {beforeOpen ? "Hide" : "Show"}
+            </button>
           </div>
-          <textarea
-            className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
-            value={sourceCv}
-            onChange={(event) => setSourceCv(event.target.value)}
-            placeholder="Paste a CV, or load Tim CV from the Project store."
-          />
+          {beforeOpen ? (
+            <>
+              <label className="mt-2 block px-3 text-xs text-warm-500">
+                Upload a .txt or .md CV
+                <input
+                  className="mt-1 block w-full text-xs"
+                  type="file"
+                  accept=".txt,.md,text/plain,text/markdown"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    setSourceCv(await file.text());
+                    setBaseline("");
+                    setAfter("");
+                    setMode("source");
+                    setBeforeOpen(true);
+                  }}
+                />
+              </label>
+              <textarea
+                className="min-h-[12rem] flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+                value={sourceCv}
+                onChange={(event) => setSourceCv(event.target.value)}
+                placeholder="Paste a CV, or load Tim CV from the Project store."
+              />
+            </>
+          ) : null}
         </section>
 
-        <section className={paneClass}>
+        <section className={`${paneClass} ${afterOpen ? "" : "min-h-0"}`}>
           <div className="border-b border-paper-200 px-3 py-2">
             <div className="flex items-center gap-1.5">
               <p className="eyebrow text-warm-500">
@@ -597,20 +699,77 @@ export function CvToolApp({
                   Copied
                 </span>
               ) : null}
+              <button
+                type="button"
+                className="ml-auto text-xs font-semibold underline"
+                aria-expanded={afterOpen}
+                onClick={() => setAfterOpen((open) => !open)}
+              >
+                {afterOpen ? "Hide" : "Show"}
+              </button>
             </div>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col">
-            {afterMarkdown ? (
-              <div className="min-h-0 flex-1 overflow-auto p-3" aria-label="After CV">
-                <CvMarkdown markdown={afterMarkdown} />
-              </div>
-            ) : (
-              <p className="p-3 text-sm text-warm-500">Run the baseline to see the after CV.</p>
-            )}
-          </div>
+          {afterOpen ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              {afterMarkdown ? (
+                <div className="min-h-0 flex-1 overflow-auto p-3" aria-label="After CV">
+                  <CvMarkdown markdown={afterMarkdown} />
+                </div>
+              ) : (
+                <p className="p-3 text-sm text-warm-500">Run the baseline to see the after CV.</p>
+              )}
+            </div>
+          ) : null}
         </section>
+        </div>
+        </div>
 
-        <section className={paneClass}>
+        {changesOpen ? (
+          <button
+            type="button"
+            onClick={() => setChangesOpen(false)}
+            className="sticky top-0 z-20 flex h-[calc(100vh-7.5rem)] w-7 shrink-0 flex-col items-center justify-center gap-2 border-l border-paper-200 bg-paper-100/90 text-warm-600 transition-colors hover:bg-ember/10 hover:text-ember"
+            title="Hide drawer"
+            aria-label="Hide drawer"
+            aria-expanded={true}
+          >
+            <span className="text-xs font-semibold" aria-hidden>
+              ›
+            </span>
+            <span
+              className="text-[10px] font-semibold tracking-wider2 uppercase"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              Hide
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setChangesOpen(true)}
+            className="sticky top-0 z-20 flex h-[calc(100vh-7.5rem)] w-7 shrink-0 flex-col items-center justify-center gap-2 border-l border-paper-200 bg-paper-soft/95 text-warm-600 transition-colors hover:bg-ember/10 hover:text-ember"
+            title="Show Changes drawer"
+            aria-label="Show Changes drawer"
+            aria-expanded={false}
+          >
+            <span className="text-xs font-semibold" aria-hidden>
+              ‹
+            </span>
+            <span
+              className="text-[10px] font-semibold tracking-wider2 uppercase"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              Changes
+            </span>
+          </button>
+        )}
+
+        <aside
+          aria-hidden={!changesOpen}
+          className={`flex min-h-[28rem] min-w-0 flex-col border border-paper-200 bg-paper-soft/80 ${
+            changesOpen ? "w-[22rem] shrink-0" : "pointer-events-none w-0 overflow-hidden border-0 opacity-0"
+          }`}
+        >
           <div className="border-b border-paper-200 px-3 py-2">
             <p className="eyebrow text-warm-500">Changes</p>
           </div>
@@ -692,7 +851,7 @@ export function CvToolApp({
               </div>
             ) : null}
           </div>
-        </section>
+        </aside>
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { escapeRegExp } from "@/lib/cv-tool/text";
-import type { CvKeyword, KeywordPriority } from "@/lib/cv-tool/keywords";
+import { keywordKey, type CvKeyword, type KeywordPriority } from "@/lib/cv-tool/keywords";
 
 type JdLine = {
   kind: "h1" | "h2" | "h3" | "li" | "p";
@@ -67,11 +67,11 @@ function LineText({ text, keywords }: { text: string; keywords: CvKeyword[] }) {
 export function JdReview({
   jd,
   keywords,
-  onHighlight,
+  onKeywordPriority,
 }: {
   jd: string;
   keywords: CvKeyword[];
-  onHighlight: (text: string, priority: KeywordPriority) => void;
+  onKeywordPriority: (text: string, priority: KeywordPriority | null) => void;
 }) {
   const [menu, setMenu] = useState<{ text: string; x: number; y: number } | null>(null);
   const lines = useMemo(() => jd.replace(/\r/g, "").split("\n"), [jd]);
@@ -150,33 +150,37 @@ export function JdReview({
       </div>
       {menu ? (
         <div
-          className="absolute z-10 flex gap-1 rounded-[4px] border border-paper-200 bg-white p-1 shadow-sm"
+          className="absolute z-10 rounded-[4px] border border-paper-200 bg-white p-2 shadow-sm"
           style={{ left: menu.x, top: menu.y }}
+          role="dialog"
+          aria-label="Keyword"
         >
-          <button
-            type="button"
-            className="h-7 rounded-[4px] bg-ember px-2 text-xs font-semibold text-paper"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onHighlight(menu.text, 1);
-              setMenu(null);
-              window.getSelection()?.removeAllRanges();
-            }}
-          >
-            Keyword Priority 1
-          </button>
-          <button
-            type="button"
-            className="h-7 rounded-[4px] border border-charcoal px-2 text-xs font-semibold"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onHighlight(menu.text, 2);
-              setMenu(null);
-              window.getSelection()?.removeAllRanges();
-            }}
-          >
-            Priority 2
-          </button>
+          <p className="text-xs font-semibold text-charcoal">Keyword</p>
+          <div className="mt-1 flex gap-1">
+            {([1, 2] as KeywordPriority[]).map((priority) => {
+              const selected =
+                keywords.find((keyword) => keywordKey(keyword.text) === keywordKey(menu.text))?.priority ===
+                priority;
+              return (
+                <button
+                  key={priority}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`h-7 rounded-[4px] px-2 text-xs font-semibold ${
+                    selected
+                      ? "bg-ember text-paper"
+                      : "border border-charcoal text-charcoal"
+                  }`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    onKeywordPriority(menu.text, selected ? null : priority);
+                  }}
+                >
+                  {priority === 1 ? "Priority 1" : "Priority 2"}
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : null}
     </div>
