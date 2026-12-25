@@ -50,7 +50,7 @@ export const PROTOTYPE_TOPICS = [
   {
     slug: "keywords",
     name: "Keywords",
-    summary: "Compare the five keyword layouts on one page: chip strip, side rail, priority tabs, reading margin, and ledger.",
+    summary: "Compare Side rail with five alternative keyword layouts on one page.",
   },
 ] as const;
 
@@ -58,30 +58,42 @@ export type PrototypeTopicSlug = (typeof PROTOTYPE_TOPICS)[number]["slug"];
 
 export const KEYWORD_PROTOTYPES = [
   {
-    slug: "chip-strip",
-    name: "Chip strip",
-    summary: "Priority 1 and Priority 2 sit as compact chips in a shallow band above the job description.",
-  },
-  {
     slug: "side-rail",
     name: "Side rail",
     summary: "A narrow keyword rail stays beside the job description, so the reading column stays wide.",
   },
   {
-    slug: "priority-tabs",
-    name: "Priority tabs",
-    summary: "One priority list shows at a time, with the job description kept directly underneath.",
+    slug: "brief-stack",
+    name: "Brief stack",
+    summary: "The left column stacks a short job brief, a numbered keyword list, and the job description as plain reading text.",
   },
   {
-    slug: "reading-margin",
-    name: "Reading margin",
-    summary: "Keywords sit in the margin beside the job description, marked in ember for Priority 1 and sunrise for Priority 2.",
+    slug: "quote-board",
+    name: "Quote board",
+    summary: "The keyword panel is a board of quoted job-description lines, and the job description itself uses underlined keywords.",
   },
   {
-    slug: "ledger",
-    name: "Ledger",
-    summary: "Keywords are a tight two-column ledger above the job description, with priority and actions on each row.",
+    slug: "ink-panel",
+    name: "Ink panel",
+    summary: "The keyword panel is a dark ink column, and the job description stays on paper with the role title set apart.",
   },
+  {
+    slug: "bottom-dock",
+    name: "Bottom dock",
+    summary: "The job description fills the left column, and the keyword panel stays docked along the bottom.",
+  },
+  {
+    slug: "section-nest",
+    name: "Section nest",
+    summary: "Each job-description section is its own card, with the keywords from that section nested inside it.",
+  },
+] as const;
+
+export const REMOVED_KEYWORD_LAYOUTS = [
+  "chip-strip",
+  "priority-tabs",
+  "reading-margin",
+  "ledger",
 ] as const;
 
 export type KeywordPrototypeSlug = (typeof KEYWORD_PROTOTYPES)[number]["slug"];
