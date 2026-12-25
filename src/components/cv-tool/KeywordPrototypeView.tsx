@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { JdKeywordText, PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import { keywordKey } from "@/lib/cv-tool/keywords";
-import { priorityHighlight } from "@/lib/cv-tool/keyword-highlight";
+import { priorityHighlight, splitKeywordHighlights } from "@/lib/cv-tool/keyword-highlight";
 import {
   KEYWORD_PROTOTYPES,
   PROTOTYPE_JD,
@@ -20,6 +20,26 @@ function jdLines(text: string) {
     .filter(Boolean);
 }
 
+function UnderlineKeywordText({ text, keywords }: { text: string; keywords: PrototypeKeyword[] }) {
+  return (
+    <>
+      {splitKeywordHighlights(text, keywords).map((part, index) =>
+        part.priority ? (
+          <span
+            key={index}
+            className="font-bold text-charcoal underline decoration-2 underline-offset-2"
+            style={{ textDecorationColor: part.priority === 1 ? "var(--tqa-ember)" : "var(--tqa-ink)" }}
+          >
+            {part.text}
+          </span>
+        ) : (
+          <span key={index}>{part.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 function JdBody({
   text,
   keywords,
@@ -31,26 +51,16 @@ function JdBody({
 }) {
   const shown = mark === "plain" ? [] : keywords;
   return (
-    <div
-      className={`jd-review space-y-3 font-reading text-[13px] leading-relaxed text-warm-700 ${
-        mark === "underline" ? "[&_mark]:bg-transparent [&_mark]:underline [&_mark]:decoration-2 [&_mark]:underline-offset-2" : ""
-      }`}
-    >
+    <div className="jd-review space-y-3 font-reading text-[13px] leading-relaxed text-warm-700">
       {jdLines(text).map((trimmed, index) => {
+        const raw = trimmed.startsWith("## ") ? trimmed.slice(3) : trimmed.startsWith("- ") ? trimmed.slice(2) : trimmed;
         const content =
           mark === "plain" ? (
-            trimmed.startsWith("## ") ? (
-              trimmed.slice(3)
-            ) : trimmed.startsWith("- ") ? (
-              trimmed.slice(2)
-            ) : (
-              trimmed
-            )
+            raw
+          ) : mark === "underline" ? (
+            <UnderlineKeywordText text={raw} keywords={shown} />
           ) : (
-            <JdKeywordText
-              text={trimmed.startsWith("## ") ? trimmed.slice(3) : trimmed.startsWith("- ") ? trimmed.slice(2) : trimmed}
-              keywords={shown}
-            />
+            <JdKeywordText text={raw} keywords={shown} />
           );
         if (trimmed.startsWith("## ")) {
           return (
