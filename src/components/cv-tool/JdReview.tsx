@@ -53,9 +53,27 @@ export function JdReview({
   );
 
   function captureSelection(event: React.MouseEvent<HTMLDivElement>) {
+    if (event.target instanceof Element && event.target.closest('[aria-label="Keyword"]')) return;
     const selection = window.getSelection();
     const text = selection?.toString().replace(/\s+/g, " ").trim() || "";
     if (!text || text.length > 80 || !selection || selection.rangeCount === 0) {
+      const target = event.target;
+      const mark =
+        target instanceof Element ? target.closest("mark[data-keyword-priority]") : null;
+      if (mark && event.currentTarget.contains(mark)) {
+        const phrase = mark.textContent?.replace(/\s+/g, " ").trim() || "";
+        const keyword = keywords.find((item) => keywordKey(item.text) === keywordKey(phrase));
+        if (phrase && keyword) {
+          const rect = mark.getBoundingClientRect();
+          const host = event.currentTarget.getBoundingClientRect();
+          setMenu({
+            text: keyword.text,
+            x: Math.max(8, rect.left - host.left),
+            y: Math.max(8, rect.bottom - host.top + 6),
+          });
+          return;
+        }
+      }
       setMenu(null);
       return;
     }

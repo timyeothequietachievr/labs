@@ -25,7 +25,7 @@ export function JdKeywordText({ text, keywords }: { text: string; keywords: High
         part.priority ? (
           <mark
             key={index}
-            className="rounded-[2px] px-0.5 font-bold text-charcoal"
+            className="cursor-pointer rounded-[2px] px-0.5 font-bold text-charcoal"
             style={{ backgroundColor: priorityHighlight(part.priority) }}
             data-keyword-priority={part.priority}
           >
