@@ -476,7 +476,7 @@ export function CvToolApp({
               href="/cv-tool/keyword-prototypes"
               className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold leading-9"
             >
-              Keyword layouts
+              Prototypes
             </Link>
             <button
               type="button"

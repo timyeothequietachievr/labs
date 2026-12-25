@@ -46,6 +46,16 @@ You'll set the design direction for Retail Core & Inventory and manage a team of
 - Experience designing data-heavy operational workflows across web and mobile. Retail or commerce experience is a strong plus.
 `;
 
+export const PROTOTYPE_TOPICS = [
+  {
+    slug: "keywords",
+    name: "Keywords",
+    summary: "Compare the five keyword layouts on one page: chip strip, side rail, priority tabs, reading margin, and ledger.",
+  },
+] as const;
+
+export type PrototypeTopicSlug = (typeof PROTOTYPE_TOPICS)[number]["slug"];
+
 export const KEYWORD_PROTOTYPES = [
   {
     slug: "chip-strip",

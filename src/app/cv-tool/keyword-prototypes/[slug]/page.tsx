@@ -1,10 +1,10 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { KeywordPrototypeView } from "@/components/cv-tool/KeywordPrototypeView";
+import { KeywordsPrototypePage } from "@/components/cv-tool/KeywordPrototypeView";
 import { getCvSession, localTestAdminEmail } from "@/lib/cv-tool/auth";
-import { KEYWORD_PROTOTYPES, type KeywordPrototypeSlug } from "@/lib/cv-tool/prototype-sample";
+import { KEYWORD_PROTOTYPES, PROTOTYPE_TOPICS } from "@/lib/cv-tool/prototype-sample";
 
-export default async function KeywordPrototypePage({
+export default async function PrototypeTopicPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
@@ -19,6 +19,10 @@ export default async function KeywordPrototypePage({
     redirect("/cv-tool/login");
   }
 
-  if (!KEYWORD_PROTOTYPES.some((prototype) => prototype.slug === slug)) notFound();
-  return <KeywordPrototypeView slug={slug as KeywordPrototypeSlug} />;
+  if (KEYWORD_PROTOTYPES.some((prototype) => prototype.slug === slug)) {
+    redirect("/cv-tool/keyword-prototypes/keywords");
+  }
+  if (!PROTOTYPE_TOPICS.some((topic) => topic.slug === slug)) notFound();
+  if (slug === "keywords") return <KeywordsPrototypePage />;
+  notFound();
 }

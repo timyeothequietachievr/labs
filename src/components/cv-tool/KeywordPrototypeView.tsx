@@ -80,7 +80,33 @@ function KeywordActions({
   );
 }
 
-export function KeywordPrototypeView({ slug }: { slug: KeywordPrototypeSlug }) {
+export function KeywordsPrototypePage() {
+  return (
+    <div className="labs-shell min-h-screen">
+      <header className="border-b border-paper-200 bg-paper-soft/70 px-4 py-3">
+        <p className="eyebrow text-warm-500">Quiet Achiever · Labs</p>
+        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl text-charcoal">Keywords</h1>
+            <p className="mt-1 max-w-2xl text-sm text-warm-700">
+              Five keyword layouts on one page, so each option can be compared against the same job description.
+            </p>
+          </div>
+          <Link href="/cv-tool/keyword-prototypes" className="text-sm font-semibold underline">
+            All prototypes
+          </Link>
+        </div>
+      </header>
+      <main className="space-y-6 p-3">
+        {KEYWORD_PROTOTYPES.map((prototype) => (
+          <KeywordLayoutSection key={prototype.slug} slug={prototype.slug} />
+        ))}
+      </main>
+    </div>
+  );
+}
+
+function KeywordLayoutSection({ slug }: { slug: KeywordPrototypeSlug }) {
   const meta = KEYWORD_PROTOTYPES.find((item) => item.slug === slug);
   const [keywords, setKeywords] = useState(PROTOTYPE_KEYWORDS);
   const [tab, setTab] = useState<1 | 2>(1);
@@ -100,25 +126,12 @@ export function KeywordPrototypeView({ slug }: { slug: KeywordPrototypeSlug }) {
   if (!meta) return null;
 
   return (
-    <div className="labs-shell min-h-screen">
-      <header className="border-b border-paper-200 bg-paper-soft/70 px-4 py-3">
-        <p className="eyebrow text-warm-500">Quiet Achiever · Labs</p>
-        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl text-charcoal">{meta.name}</h1>
-            <p className="mt-1 max-w-2xl text-sm text-warm-700">{meta.summary}</p>
-          </div>
-          <Link href="/cv-tool/keyword-prototypes" className="text-sm font-semibold underline">
-            All keyword layouts
-          </Link>
-        </div>
-      </header>
-
-      <main className="p-3">
-        <section className="flex min-h-[36rem] flex-col border border-paper-200 bg-paper-soft/80">
-          <div className="border-b border-paper-200 px-3 py-2">
-            <p className="eyebrow text-warm-500">Job description</p>
-          </div>
+    <section className="flex min-h-[36rem] flex-col border border-paper-200 bg-paper-soft/80">
+      <div className="border-b border-paper-200 px-3 py-2">
+        <p className="eyebrow text-warm-500">Job description</p>
+        <h2 className="mt-1 font-display text-xl text-charcoal">{meta.name}</h2>
+        <p className="mt-1 max-w-2xl text-sm text-warm-700">{meta.summary}</p>
+      </div>
 
           {slug === "chip-strip" ? (
             <div className="border-b border-paper-200 px-3 py-3">
@@ -244,8 +257,6 @@ export function KeywordPrototypeView({ slug }: { slug: KeywordPrototypeSlug }) {
               <JdBody text={PROTOTYPE_JD} keywords={keywords} />
             </div>
           </div>
-        </section>
-      </main>
-    </div>
+    </section>
   );
 }
