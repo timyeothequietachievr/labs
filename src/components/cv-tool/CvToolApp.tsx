@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
 import { readCvToolMemory, writeCvToolMemory } from "@/lib/cv-tool/memory";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
@@ -12,6 +12,33 @@ type ExportStatus = {
 
 function sourceLabel(source: "tim" | "jobbie") {
   return source === "tim" ? "Tim recommends" : "Jobbie recommends";
+}
+
+function afterCvPlainText(markdown: string) {
+  return markdown
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^#{1,3}\s+/, "")
+        .replace(/^- /, "")
+        .replace(/\*\*([^*]+)\*\*/g, "$1"),
+    )
+    .join("\n")
+    .trim();
+}
+
+function CopyIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none">
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M10.5 5.5V3.7A1.2 1.2 0 0 0 9.3 2.5H3.7A1.2 1.2 0 0 0 2.5 3.7v5.6A1.2 1.2 0 0 0 3.7 10.5H5.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+    </svg>
+  );
 }
 
 export function CvToolApp({
@@ -37,6 +64,8 @@ export function CvToolApp({
   const [exportFormat, setExportFormat] = useState("notion");
   const [busy, setBusy] = useState(false);
   const [memoryReady, setMemoryReady] = useState(false);
+  const [copiedAfter, setCopiedAfter] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
 
   const afterMarkdown = mode === "source" ? "" : after;
 
@@ -87,6 +116,12 @@ export function CvToolApp({
     tailorMeta,
     exportFormat,
   ]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
 
   const paneClass =
     "flex min-h-[28rem] flex-col border border-paper-200 bg-paper-soft/80";
@@ -239,6 +274,23 @@ export function CvToolApp({
       setStatus(data.message || "Export did not complete.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function copyAfterCv() {
+    const text = afterCvPlainText(afterMarkdown);
+    if (!text) {
+      setStatus("Run the baseline before copying the after CV.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedAfter(true);
+      setStatus("Copied the after CV.");
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => setCopiedAfter(false), 1600);
+    } catch {
+      setStatus("The browser blocked copying the after CV.");
     }
   }
 
@@ -414,9 +466,26 @@ export function CvToolApp({
 
         <section className={paneClass}>
           <div className="border-b border-paper-200 px-3 py-2">
-            <p className="eyebrow text-warm-500">
-              After CV {mode === "tailored" ? "· tailored" : mode === "baseline" ? "· baseline" : ""}
-            </p>
+            <div className="flex items-center gap-1.5">
+              <p className="eyebrow text-warm-500">
+                After CV {mode === "tailored" ? "· tailored" : mode === "baseline" ? "· baseline" : ""}
+              </p>
+              <button
+                type="button"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal disabled:opacity-40"
+                onClick={copyAfterCv}
+                disabled={!afterMarkdown}
+                aria-label={copiedAfter ? "Copied after CV" : "Copy after CV"}
+                title={copiedAfter ? "Copied" : "Copy after CV"}
+              >
+                <CopyIcon />
+              </button>
+              {copiedAfter ? (
+                <span className="text-xs font-semibold text-ember" role="status">
+                  Copied
+                </span>
+              ) : null}
+            </div>
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
             {afterMarkdown ? (
