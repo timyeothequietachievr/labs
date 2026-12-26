@@ -1,0 +1,879 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { JdReview } from "@/components/cv-tool/JdReview";
+import { PriorityTitle } from "@/components/cv-tool/JdKeywordText";
+import {
+  boldKeywordsInMarkdown,
+  keywordKey,
+  unboldKeywordsInMarkdown,
+  type CvKeyword,
+  type KeywordPriority,
+} from "@/lib/cv-tool/keywords";
+import { CvMarkdown } from "@/lib/cv-tool/markdown";
+import { readCvToolMemory, writeCvToolMemory } from "@/lib/cv-tool/memory";
+import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
+
+type ExportStatus = {
+  wired: boolean;
+  message: string;
+};
+
+function sourceLabel(source: "tim" | "jobbie") {
+  return source === "tim" ? "Tim recommends" : "Jobbie recommends";
+}
+
+function PaneToggle({
+  open,
+  label,
+  onToggle,
+}: {
+  open: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-charcoal hover:bg-white"
+      aria-expanded={open}
+      aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+      title={open ? `Collapse ${label}` : `Expand ${label}`}
+      onClick={onToggle}
+    >
+      <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-90" : ""}`} fill="none">
+        <path d="M6 3.5 11 8 6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none">
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M10.5 5.5V3.7A1.2 1.2 0 0 0 9.3 2.5H3.7A1.2 1.2 0 0 0 2.5 3.7v5.6A1.2 1.2 0 0 0 3.7 10.5H5.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+    </svg>
+  );
+}
+
+export function CvToolApp({
+  email,
+  notionStatus,
+}: {
+  email: string;
+  notionStatus: ExportStatus;
+}) {
+  const [jdUrl, setJdUrl] = useState(
+    "https://jobs.ashbyhq.com/lightspeedhq/878dbbdc-8977-4f8a-8040-431da25eb956",
+  );
+  const [jd, setJd] = useState("");
+  const [sourceCv, setSourceCv] = useState("");
+  const [baseline, setBaseline] = useState("");
+  const [after, setAfter] = useState("");
+  const [mode, setMode] = useState<"source" | "baseline" | "tailored">("source");
+  const [changes, setChanges] = useState<ChangeItem[]>([]);
+  const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [tailorMeta, setTailorMeta] = useState<TailorResult | null>(null);
+  const [status, setStatus] = useState("");
+  const [exportFormat, setExportFormat] = useState("notion");
+  const [busy, setBusy] = useState(false);
+  const [memoryReady, setMemoryReady] = useState(false);
+  const [copiedAfter, setCopiedAfter] = useState(false);
+  const [keywords, setKeywords] = useState<CvKeyword[]>([]);
+  const [highlights, setHighlights] = useState<CvKeyword[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [jdEditing, setJdEditing] = useState(false);
+  const [beforeOpen, setBeforeOpen] = useState(true);
+  const [afterOpen, setAfterOpen] = useState(true);
+  const [changesOpen, setChangesOpen] = useState(true);
+  const copiedTimer = useRef<number | null>(null);
+
+  const afterMarkdown = mode === "source" ? "" : after;
+
+  useLayoutEffect(() => {
+    const saved = readCvToolMemory();
+    if (saved) {
+      setJdUrl(saved.jdUrl);
+      setJd(saved.jd);
+      setSourceCv(saved.sourceCv);
+      setBaseline(saved.baseline);
+      setAfter(saved.after);
+      setMode(saved.mode);
+      setChanges(saved.changes);
+      setQuestions(saved.questions);
+      setRejected(saved.rejected);
+      setTailorMeta(saved.tailorMeta);
+      setExportFormat(saved.exportFormat);
+      setKeywords(saved.keywords);
+      setHighlights(saved.highlights);
+      setDismissed(saved.dismissed);
+      setBeforeOpen(!saved.sourceCv.trim());
+      setAfterOpen(true);
+    }
+    setMemoryReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!memoryReady) return;
+    writeCvToolMemory({
+      jdUrl,
+      jd,
+      sourceCv,
+      baseline,
+      after,
+      mode,
+      changes,
+      questions,
+      rejected,
+      tailorMeta,
+      exportFormat,
+      keywords,
+      highlights,
+      dismissed,
+    });
+  }, [
+    memoryReady,
+    jdUrl,
+    jd,
+    sourceCv,
+    baseline,
+    after,
+    mode,
+    changes,
+    questions,
+    rejected,
+    tailorMeta,
+    exportFormat,
+    keywords,
+    highlights,
+    dismissed,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!memoryReady || !jd.trim()) return;
+    void refreshKeywords(jd, jdUrl);
+    // Restore keywords for a saved job description that predates the keyword library.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryReady]);
+
+  const paneClass =
+    "flex min-h-0 flex-col border border-paper-200 bg-paper-soft/80";
+
+  async function loadFixture(kind: "cv" | "jd") {
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch(`/api/cv-tool/fixture?kind=${kind}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "Could not load the fixture.");
+        return;
+      }
+      if (kind === "cv") {
+        setSourceCv(data.text);
+        setBaseline("");
+        setAfter("");
+        setMode("source");
+        setChanges([]);
+        setQuestions([]);
+        setTailorMeta(null);
+        setStatus("Loaded Tim CV from the Project store.");
+      } else {
+        setJd(data.text);
+        if (data.url) setJdUrl(data.url);
+        setJdEditing(false);
+        await refreshKeywords(data.text, data.url || jdUrl);
+        setStatus("Loaded the sample Lightspeed job description.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function fetchJd() {
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/fetch-jd", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: jdUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "Job URL fetch failed.");
+        return;
+      }
+      setJd(data.text);
+      setJdEditing(false);
+      await refreshKeywords(data.text, jdUrl);
+      setStatus(data.message || "Fetched the job description from the URL.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runBaseline() {
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/baseline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cv: sourceCv }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "Baseline failed.");
+        return;
+      }
+      setBaseline(data.markdown);
+      setAfter(data.markdown);
+      setMode("baseline");
+      setChanges(data.changes || []);
+      setQuestions(data.questions || []);
+      setRejected(data.rejected || []);
+      setTailorMeta(null);
+      setBeforeOpen(false);
+      setAfterOpen(true);
+      setStatus("Baseline ready. This is the source of truth for any later tailor.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runTailor() {
+    if (!baseline) {
+      setStatus("Run the baseline first. Tailoring starts from that baseline.");
+      return;
+    }
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/tailor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          baseline,
+          jd,
+          sourceCv,
+          keywords: keywords.map((keyword) => keyword.text),
+        }),
+      });
+      const data = (await res.json()) as TailorResult & { error?: string };
+      if (!res.ok) {
+        setStatus(data.error || "Tailor failed.");
+        return;
+      }
+      setAfter(data.markdown);
+      setMode("tailored");
+      setChanges(data.changes || []);
+      setQuestions(data.questions || []);
+      setTailorMeta(data);
+      setStatus(data.summary);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runExport() {
+    const markdown = afterMarkdown || baseline;
+    if (!markdown) {
+      setStatus("Run the baseline before exporting.");
+      return;
+    }
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/cv-tool/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format: exportFormat,
+          markdown,
+          title: "CV baseline",
+        }),
+      });
+      if (exportFormat === "markdown" || exportFormat === "pdf") {
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setStatus(data.message || "Export failed.");
+          return;
+        }
+        const blob = await res.blob();
+        const href = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = exportFormat === "pdf" ? "cv-baseline.pdf" : "cv-baseline.md";
+        link.click();
+        URL.revokeObjectURL(href);
+        setStatus(
+          exportFormat === "pdf"
+            ? "Downloaded the CV PDF."
+            : "Downloaded Markdown.",
+        );
+        return;
+      }
+      const data = await res.json();
+      setStatus(data.message || "Export did not complete.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applyKeywordMarks(nextKeywords: CvKeyword[], removed: string[] = []) {
+    setAfter((current) => {
+      if (!current) return current;
+      const cleared = removed.length ? unboldKeywordsInMarkdown(current, removed) : current;
+      return boldKeywordsInMarkdown(
+        cleared,
+        nextKeywords.map((keyword) => keyword.text),
+      );
+    });
+  }
+
+  async function refreshKeywords(nextJd: string, url: string) {
+    if (!nextJd.trim()) {
+      setKeywords([]);
+      return;
+    }
+    const res = await fetch("/api/cv-tool/keywords", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, jd: nextJd, save: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) return;
+    const nextKeywords = (data.keywords || []) as CvKeyword[];
+    setKeywords(nextKeywords);
+    setDismissed(Array.isArray(data.dismissed) ? data.dismissed : []);
+    setHighlights(nextKeywords.filter((keyword) => keyword.source === "highlight"));
+    applyKeywordMarks(nextKeywords);
+    if (data.ambiguous && data.message) setStatus(data.message);
+  }
+
+  async function saveKeywords(nextKeywords: CvKeyword[], nextDismissed: string[], removed: string[] = []) {
+    setKeywords(nextKeywords);
+    setDismissed(nextDismissed);
+    setHighlights(nextKeywords.filter((keyword) => keyword.source === "highlight"));
+    applyKeywordMarks(nextKeywords, removed);
+    const res = await fetch("/api/cv-tool/keywords", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: jdUrl,
+        jd,
+        keywords: nextKeywords,
+        dismissed: nextDismissed,
+        replace: true,
+        save: true,
+      }),
+    });
+    const data = await res.json();
+    if (data.ambiguous && data.message) setStatus(data.message);
+  }
+
+  async function setKeywordPriority(text: string, priority: KeywordPriority | null) {
+    const cleaned = text.replace(/\s+/g, " ").trim();
+    if (!cleaned || !jd.toLowerCase().includes(cleaned.toLowerCase())) {
+      setStatus("Highlight text that appears in the job description.");
+      return;
+    }
+    const key = keywordKey(cleaned);
+    if (!priority) {
+      const nextKeywords = keywords.filter((keyword) => keywordKey(keyword.text) !== key);
+      const nextDismissed = [...new Set([...dismissed, cleaned])];
+      await saveKeywords(nextKeywords, nextDismissed, [cleaned]);
+      setStatus(`Removed "${cleaned}" as a keyword.`);
+      return;
+    }
+    const existing = keywords.find((keyword) => keywordKey(keyword.text) === key);
+    const nextKeywords = existing
+      ? keywords.map((keyword) =>
+          keywordKey(keyword.text) === key
+            ? { ...keyword, text: cleaned, priority, source: "highlight" as const }
+            : keyword,
+        )
+      : [...keywords, { text: cleaned, priority, source: "highlight" as const }];
+    const nextDismissed = dismissed.filter((item) => keywordKey(item) !== key);
+    await saveKeywords(nextKeywords, nextDismissed);
+    setStatus(priority === 1 ? `Saved "${cleaned}" as Priority 1.` : `Saved "${cleaned}" as Priority 2.`);
+  }
+
+  async function removeKeyword(text: string) {
+    await setKeywordPriority(text, null);
+  }
+
+  async function copyAfterCv() {
+    const text = afterMarkdown;
+    if (!text) {
+      setStatus("Run the baseline before copying the after CV.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedAfter(true);
+      setStatus("Copied the after CV.");
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => setCopiedAfter(false), 1600);
+    } catch {
+      setStatus("The browser blocked copying the after CV.");
+    }
+  }
+
+  function printAfter() {
+    const markdown = afterMarkdown || baseline;
+    if (!markdown) {
+      setStatus("Run the baseline before printing.");
+      return;
+    }
+    const win = window.open("", "_blank");
+    if (!win) {
+      setStatus("The browser blocked the print window.");
+      return;
+    }
+    const html = markdown
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\n/g, "<br/>");
+    win.document.write(
+      `<html><head><title>CV print</title><style>body{font-family:Georgia,serif;padding:32px;line-height:1.45}strong{font-weight:700}</style></head><body>${html}</body></html>`,
+    );
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  const checklist = useMemo(() => {
+    return { changes, questions, rejected };
+  }, [changes, questions, rejected]);
+
+  return (
+    <div className="labs-shell min-h-screen">
+      <header className="border-b border-paper-200 bg-paper-soft/70 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="eyebrow text-warm-500">Quiet Achiever · Labs</p>
+            <h1 className="font-display text-2xl text-charcoal">CV tool</h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-warm-500">{email}</p>
+            <Link
+              href="/cv-tool/keyword-prototypes"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold leading-9"
+            >
+              Prototypes
+            </Link>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={() => loadFixture("cv")}
+              disabled={busy}
+            >
+              Load Tim CV
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={() => loadFixture("jd")}
+              disabled={busy}
+            >
+              Load sample JD
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] bg-ember px-3 text-sm font-semibold text-paper"
+              onClick={runBaseline}
+              disabled={busy}
+            >
+              Run baseline
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] bg-ink px-3 text-sm font-semibold text-paper disabled:opacity-50"
+              onClick={runTailor}
+              disabled={busy || !baseline}
+            >
+              Tailor from baseline
+            </button>
+            <label className="flex items-center gap-2 text-sm">
+              Export
+              <select
+                className="h-9 rounded-[4px] border border-paper-200 bg-white px-2"
+                value={exportFormat}
+                onChange={(event) => setExportFormat(event.target.value)}
+              >
+                <option value="notion">Notion career page</option>
+                <option value="pdf">PDF</option>
+                <option value="markdown">Markdown</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={runExport}
+              disabled={busy}
+            >
+              Export
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
+              onClick={printAfter}
+            >
+              Print view
+            </button>
+            <form action="/api/cv-tool/logout" method="post">
+              <button type="submit" className="h-9 px-2 text-sm underline">
+                Sign out
+              </button>
+            </form>
+          </div>
+        </div>
+        <p className="mt-2 text-sm text-warm-700">
+          {status ||
+            "Baseline first. Tailor is optional and starts from the baseline. Missing facts stay questions."}
+        </p>
+        <p className="mt-1 text-xs text-warm-500">
+          Notion: {notionStatus.message} PDF download uses the ATS resume layout. Google Docs is not offered. Edits stay in this browser after reload.
+        </p>
+      </header>
+
+      <div className="flex h-[calc(100vh-9rem)] items-stretch gap-0 p-3">
+        <div className="grid min-h-0 min-w-0 flex-1 gap-3 lg:grid-cols-2">
+        <section className={`${paneClass} h-full`}>
+          <div className="border-b border-paper-200 px-3 py-2">
+            <p className="eyebrow text-warm-500">Job description</p>
+            <div className="mt-2 flex gap-2">
+              <input
+                className="h-9 min-w-0 flex-1 rounded-[4px] border border-paper-200 bg-white px-2 text-sm"
+                value={jdUrl}
+                onChange={(event) => setJdUrl(event.target.value)}
+                placeholder="Job URL"
+              />
+              <button
+                type="button"
+                className="h-9 rounded-[4px] border border-charcoal px-2 text-sm font-semibold"
+                onClick={fetchJd}
+                disabled={busy}
+              >
+                Fetch
+              </button>
+            </div>
+          </div>
+          <div className="grid min-h-0 flex-1 md:grid-cols-[16rem_minmax(0,1fr)]" data-side-rail="review">
+            <aside className="min-h-0 overflow-auto border-b border-paper-200 p-3 md:border-r md:border-b-0">
+              <p className="eyebrow text-warm-500">Keywords</p>
+              <p className="mt-3">
+                <PriorityTitle priority={1} />
+              </p>
+              {keywords.filter((keyword) => keyword.priority === 1).length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No Priority 1 keywords yet.</p>
+              ) : (
+                <ul className="mt-1 space-y-1">
+                  {keywords
+                    .filter((keyword) => keyword.priority === 1)
+                    .map((keyword) => (
+                      <li key={`p1-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
+                        <span className="min-w-0 flex-1">{keyword.text}</span>
+                        <button
+                          type="button"
+                          className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                          onClick={() => void setKeywordPriority(keyword.text, 2)}
+                        >
+                          P2
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
+                          aria-label={`Delete keyword ${keyword.text}`}
+                          title={`Delete keyword ${keyword.text}`}
+                          onClick={() => void removeKeyword(keyword.text)}
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+              <p className="mt-4">
+                <PriorityTitle priority={2} />
+              </p>
+              {keywords.filter((keyword) => keyword.priority === 2).length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No Priority 2 keywords yet.</p>
+              ) : (
+                <ul className="mt-1 space-y-1">
+                  {keywords
+                    .filter((keyword) => keyword.priority === 2)
+                    .map((keyword) => (
+                      <li key={`p2-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
+                        <span className="min-w-0 flex-1">{keyword.text}</span>
+                        <button
+                          type="button"
+                          className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                          onClick={() => void setKeywordPriority(keyword.text, 1)}
+                        >
+                          P1
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
+                          aria-label={`Delete keyword ${keyword.text}`}
+                          title={`Delete keyword ${keyword.text}`}
+                          onClick={() => void removeKeyword(keyword.text)}
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </aside>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <div className="flex items-center justify-between border-b border-paper-200 px-3 py-1">
+                <button
+                  type="button"
+                  className="text-xs underline"
+                  onClick={() => setJdEditing((value) => !value)}
+                >
+                  {jdEditing ? "Show formatted job description" : "Edit job description"}
+                </button>
+              </div>
+              {jdEditing || !jd.trim() ? (
+                <textarea
+                  className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+                  value={jd}
+                  onChange={(event) => setJd(event.target.value)}
+                  onBlur={() => {
+                    setJdEditing(false);
+                    void refreshKeywords(jd, jdUrl);
+                  }}
+                  placeholder="Fetch a URL, load the sample JD, or paste the job description."
+                />
+              ) : (
+                <JdReview jd={jd} keywords={keywords} onKeywordPriority={setKeywordPriority} />
+              )}
+            </div>
+          </div>
+        </section>
+
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+        <section className={`${paneClass} ${beforeOpen ? "min-h-0 flex-1" : "shrink-0"}`}>
+          <div className="flex items-center gap-1.5 border-b border-paper-200 px-3 py-2">
+            <PaneToggle open={beforeOpen} label="Before CV" onToggle={() => setBeforeOpen((open) => !open)} />
+            <p className="eyebrow text-warm-500">Before CV</p>
+          </div>
+          {beforeOpen ? (
+            <>
+              <label className="mt-2 block px-3 text-xs text-warm-500">
+                Upload a .txt or .md CV
+                <input
+                  className="mt-1 block w-full text-xs"
+                  type="file"
+                  accept=".txt,.md,text/plain,text/markdown"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    setSourceCv(await file.text());
+                    setBaseline("");
+                    setAfter("");
+                    setMode("source");
+                    setBeforeOpen(true);
+                  }}
+                />
+              </label>
+              <textarea
+                className="min-h-[12rem] flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+                value={sourceCv}
+                onChange={(event) => setSourceCv(event.target.value)}
+                placeholder="Paste a CV, or load Tim CV from the Project store."
+              />
+            </>
+          ) : null}
+        </section>
+
+        <section className={`${paneClass} ${afterOpen ? "min-h-0 flex-1" : "shrink-0"}`} data-panel="after-cv">
+          <div className="border-b border-paper-200 px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <PaneToggle open={afterOpen} label="After CV" onToggle={() => setAfterOpen((open) => !open)} />
+              <p className="eyebrow text-warm-500">
+                After CV {mode === "tailored" ? "· tailored" : mode === "baseline" ? "· baseline" : ""}
+              </p>
+              <button
+                type="button"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal disabled:opacity-40"
+                onClick={copyAfterCv}
+                disabled={!afterMarkdown}
+                aria-label={copiedAfter ? "Copied after CV" : "Copy after CV"}
+                title={copiedAfter ? "Copied" : "Copy after CV"}
+              >
+                <CopyIcon />
+              </button>
+              {copiedAfter ? (
+                <span className="text-xs font-semibold text-ember" role="status">
+                  Copied
+                </span>
+              ) : null}
+            </div>
+          </div>
+          {afterOpen ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              {afterMarkdown ? (
+                <div className="min-h-0 flex-1 overflow-auto p-3" aria-label="After CV">
+                  <CvMarkdown markdown={afterMarkdown} />
+                </div>
+              ) : (
+                <p className="p-3 text-sm text-warm-500">Run the baseline to see the after CV.</p>
+              )}
+            </div>
+          ) : null}
+        </section>
+        </div>
+        </div>
+
+        {changesOpen ? (
+          <button
+            type="button"
+            onClick={() => setChangesOpen(false)}
+            className="sticky top-0 z-20 flex h-[calc(100vh-7.5rem)] w-7 shrink-0 flex-col items-center justify-center gap-2 border-l border-paper-200 bg-paper-100/90 text-warm-600 transition-colors hover:bg-ember/10 hover:text-ember"
+            title="Hide drawer"
+            aria-label="Hide drawer"
+            aria-expanded={true}
+          >
+            <span className="text-xs font-semibold" aria-hidden>
+              ›
+            </span>
+            <span
+              className="text-[10px] font-semibold tracking-wider2 uppercase"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              Hide
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setChangesOpen(true)}
+            className="sticky top-0 z-20 flex h-[calc(100vh-7.5rem)] w-7 shrink-0 flex-col items-center justify-center gap-2 border-l border-paper-200 bg-paper-soft/95 text-warm-600 transition-colors hover:bg-ember/10 hover:text-ember"
+            title="Show Changes drawer"
+            aria-label="Show Changes drawer"
+            aria-expanded={false}
+          >
+            <span className="text-xs font-semibold" aria-hidden>
+              ‹
+            </span>
+            <span
+              className="text-[10px] font-semibold tracking-wider2 uppercase"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              Changes
+            </span>
+          </button>
+        )}
+
+        <aside
+          aria-hidden={!changesOpen}
+          className={`flex min-h-[28rem] min-w-0 flex-col border border-paper-200 bg-paper-soft/80 ${
+            changesOpen ? "w-[22rem] shrink-0" : "pointer-events-none w-0 overflow-hidden border-0 opacity-0"
+          }`}
+        >
+          <div className="border-b border-paper-200 px-3 py-2">
+            <p className="eyebrow text-warm-500">Changes</p>
+          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
+            {tailorMeta ? (
+              <div className="border border-paper-200 bg-white/70 p-2 text-sm">
+                <p className="font-semibold text-charcoal">
+                  Score {tailorMeta.score.toFixed(1)} / 5
+                </p>
+                <p className="mt-1 text-xs text-warm-700">{tailorMeta.scoreNote}</p>
+                <p className="mt-1 text-xs text-warm-700">
+                  Fact check ({tailorMeta.factCheck.verdict}): {tailorMeta.factCheck.notes}
+                </p>
+              </div>
+            ) : null}
+            <div>
+              <p className="text-sm font-semibold text-charcoal">What changed</p>
+              {checklist.changes.length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No changes yet.</p>
+              ) : (
+                <ul className="mt-2 space-y-2">
+                  {checklist.changes.map((item) => (
+                    <li key={item.id} className="border border-paper-200 bg-white/70 p-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-ember">
+                        {sourceLabel(item.source)}
+                      </p>
+                      <p className="text-sm font-semibold text-charcoal">{item.label}</p>
+                      <p className="text-xs text-warm-700">{item.detail}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-charcoal">Missing-info questions</p>
+              {checklist.questions.length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No questions yet.</p>
+              ) : (
+                <ul className="mt-2 space-y-2">
+                  {checklist.questions.map((item) => (
+                    <li key={item.id} className="border border-paper-200 bg-white/70 p-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink">
+                        {sourceLabel(item.source)}
+                      </p>
+                      <p className="text-sm text-warm-700">{item.question}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {checklist.rejected.length ? (
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Not added</p>
+                <ul className="mt-2 list-disc pl-4 text-xs text-warm-700">
+                  {checklist.rejected.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {tailorMeta?.strengths.length ? (
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Strengths</p>
+                <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">
+                  {tailorMeta.strengths.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {tailorMeta?.gaps.length ? (
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Gaps</p>
+                <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">
+                  {tailorMeta.gaps.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
