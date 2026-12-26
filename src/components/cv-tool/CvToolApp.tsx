@@ -575,102 +575,100 @@ export function CvToolApp({
               </button>
             </div>
           </div>
-          <div className="border-b border-paper-200 p-3">
-            <p className="eyebrow text-warm-500">Keywords</p>
-            <div className="mt-2 space-y-3">
-              <div>
-                <p>
-                  <PriorityTitle priority={1} />
-                </p>
-                {keywords.filter((keyword) => keyword.priority === 1).length === 0 ? (
-                  <p className="mt-1 text-sm text-warm-500">No Priority 1 keywords yet.</p>
-                ) : (
-                  <ul className="mt-1 space-y-1">
-                    {keywords
-                      .filter((keyword) => keyword.priority === 1)
-                      .map((keyword) => (
-                        <li key={`p1-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
-                          <span className="min-w-0 flex-1">{keyword.text}</span>
-                          <button
-                            type="button"
-                            className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
-                            onClick={() => void setKeywordPriority(keyword.text, 2)}
-                          >
-                            P2
-                          </button>
-                          <button
-                            type="button"
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
-                            aria-label={`Delete keyword ${keyword.text}`}
-                            title={`Delete keyword ${keyword.text}`}
-                            onClick={() => void removeKeyword(keyword.text)}
-                          >
-                            ×
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                )}
+          <div className="grid min-h-0 flex-1 md:grid-cols-[16rem_minmax(0,1fr)]" data-side-rail="review">
+            <aside className="min-h-0 overflow-auto border-b border-paper-200 p-3 md:border-r md:border-b-0">
+              <p className="eyebrow text-warm-500">Keywords</p>
+              <p className="mt-3">
+                <PriorityTitle priority={1} />
+              </p>
+              {keywords.filter((keyword) => keyword.priority === 1).length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No Priority 1 keywords yet.</p>
+              ) : (
+                <ul className="mt-1 space-y-1">
+                  {keywords
+                    .filter((keyword) => keyword.priority === 1)
+                    .map((keyword) => (
+                      <li key={`p1-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
+                        <span className="min-w-0 flex-1">{keyword.text}</span>
+                        <button
+                          type="button"
+                          className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                          onClick={() => void setKeywordPriority(keyword.text, 2)}
+                        >
+                          P2
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
+                          aria-label={`Delete keyword ${keyword.text}`}
+                          title={`Delete keyword ${keyword.text}`}
+                          onClick={() => void removeKeyword(keyword.text)}
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+              <p className="mt-4">
+                <PriorityTitle priority={2} />
+              </p>
+              {keywords.filter((keyword) => keyword.priority === 2).length === 0 ? (
+                <p className="mt-1 text-sm text-warm-500">No Priority 2 keywords yet.</p>
+              ) : (
+                <ul className="mt-1 space-y-1">
+                  {keywords
+                    .filter((keyword) => keyword.priority === 2)
+                    .map((keyword) => (
+                      <li key={`p2-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
+                        <span className="min-w-0 flex-1">{keyword.text}</span>
+                        <button
+                          type="button"
+                          className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                          onClick={() => void setKeywordPriority(keyword.text, 1)}
+                        >
+                          P1
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
+                          aria-label={`Delete keyword ${keyword.text}`}
+                          title={`Delete keyword ${keyword.text}`}
+                          onClick={() => void removeKeyword(keyword.text)}
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </aside>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <div className="flex items-center justify-between border-b border-paper-200 px-3 py-1">
+                <button
+                  type="button"
+                  className="text-xs underline"
+                  onClick={() => setJdEditing((value) => !value)}
+                >
+                  {jdEditing ? "Show formatted job description" : "Edit job description"}
+                </button>
               </div>
-              <div>
-                <p>
-                  <PriorityTitle priority={2} />
-                </p>
-                {keywords.filter((keyword) => keyword.priority === 2).length === 0 ? (
-                  <p className="mt-1 text-sm text-warm-500">No Priority 2 keywords yet.</p>
-                ) : (
-                  <ul className="mt-1 space-y-1">
-                    {keywords
-                      .filter((keyword) => keyword.priority === 2)
-                      .map((keyword) => (
-                        <li key={`p2-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
-                          <span className="min-w-0 flex-1">{keyword.text}</span>
-                          <button
-                            type="button"
-                            className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
-                            onClick={() => void setKeywordPriority(keyword.text, 1)}
-                          >
-                            P1
-                          </button>
-                          <button
-                            type="button"
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
-                            aria-label={`Delete keyword ${keyword.text}`}
-                            title={`Delete keyword ${keyword.text}`}
-                            onClick={() => void removeKeyword(keyword.text)}
-                          >
-                            ×
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                )}
-              </div>
+              {jdEditing || !jd.trim() ? (
+                <textarea
+                  className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+                  value={jd}
+                  onChange={(event) => setJd(event.target.value)}
+                  onBlur={() => {
+                    setJdEditing(false);
+                    void refreshKeywords(jd, jdUrl);
+                  }}
+                  placeholder="Fetch a URL, load the sample JD, or paste the job description."
+                />
+              ) : (
+                <JdReview jd={jd} keywords={keywords} onKeywordPriority={setKeywordPriority} />
+              )}
             </div>
           </div>
-          <div className="flex items-center justify-between border-b border-paper-200 px-3 py-1">
-            <button
-              type="button"
-              className="text-xs underline"
-              onClick={() => setJdEditing((value) => !value)}
-            >
-              {jdEditing ? "Show formatted job description" : "Edit job description"}
-            </button>
-          </div>
-          {jdEditing || !jd.trim() ? (
-            <textarea
-              className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
-              value={jd}
-              onChange={(event) => setJd(event.target.value)}
-              onBlur={() => {
-                setJdEditing(false);
-                void refreshKeywords(jd, jdUrl);
-              }}
-              placeholder="Fetch a URL, load the sample JD, or paste the job description."
-            />
-          ) : (
-            <JdReview jd={jd} keywords={keywords} onKeywordPriority={setKeywordPriority} />
-          )}
         </section>
 
         <div className="flex min-h-0 min-w-0 flex-col gap-3">
