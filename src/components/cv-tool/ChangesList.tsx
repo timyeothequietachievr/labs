@@ -1,0 +1,157 @@
+"use client";
+
+import { useMemo } from "react";
+import {
+  CHANGES_FILTERS,
+  groupChanges,
+  type ChangeGroup,
+  type ChangesFilter,
+  type GroupedChange,
+} from "@/lib/cv-tool/change-groups";
+import type { ChangeItem, QuestionItem, RuleSource } from "@/lib/cv-tool/types";
+
+function sourceLabel(source: RuleSource) {
+  return source === "tim" ? "Tim recommends" : "Jobbie recommends";
+}
+
+function ChangeCard({ item }: { item: GroupedChange }) {
+  return (
+    <li className="border border-paper-200 bg-white/70 p-2" data-change-id={item.id}>
+      <p className="text-[11px] font-bold tracking-wide text-ember uppercase">{sourceLabel(item.source)}</p>
+      <p className="text-sm font-semibold text-charcoal">{item.label}</p>
+      <p className="text-xs text-warm-700">{item.detail}</p>
+    </li>
+  );
+}
+
+function Subgroup({
+  title,
+  tone,
+  count,
+  children,
+}: {
+  title: string;
+  tone: string;
+  count: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <div data-subgroup={title}>
+      <p className={`flex items-center gap-1.5 text-[11px] font-bold tracking-wide uppercase ${tone}`}>
+        {title}
+        <span className="font-semibold text-warm-500 tabular-nums">{count}</span>
+      </p>
+      <ul className="mt-1 space-y-1.5">{children}</ul>
+    </div>
+  );
+}
+
+function GroupView({ group, filter }: { group: ChangeGroup; filter: ChangesFilter }) {
+  const showAnswer = (filter === "all" || filter === "answer") && group.answer.length > 0;
+  const showCheck = (filter === "all" || filter === "check") && group.check.length > 0;
+  const showDone = (filter === "all" || filter === "done") && group.done.length > 0;
+  if (!showAnswer && !showCheck && !showDone) return null;
+  return (
+    <section className="border-t border-paper-200 pt-3 first:border-t-0 first:pt-0" data-change-group={group.section}>
+      <h3 className="font-display text-[15px] leading-snug font-semibold text-charcoal">{group.section}</h3>
+      <div className="mt-2 space-y-3">
+        {showAnswer ? (
+          <Subgroup title="Needs your answer" tone="text-ink" count={group.answer.length}>
+            {group.answer.map((item) => (
+              <li key={item.id} className="flex gap-2 border border-paper-200 bg-white/70 p-2" data-question-id={item.id}>
+                <span className="font-display text-sm font-semibold text-ink tabular-nums">{item.number}.</span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold tracking-wide text-ink uppercase">{sourceLabel(item.source)}</p>
+                  <p className="text-sm text-warm-700">{item.text}</p>
+                </div>
+              </li>
+            ))}
+          </Subgroup>
+        ) : null}
+        {showCheck ? (
+          <Subgroup title="Check these" tone="text-ember" count={group.check.length}>
+            {group.check.map((item) => (
+              <ChangeCard key={item.id} item={item} />
+            ))}
+          </Subgroup>
+        ) : null}
+        {showDone ? (
+          <Subgroup title="Done for you" tone="text-warm-700" count={group.done.length}>
+            {group.done.map((item) => (
+              <ChangeCard key={item.id} item={item} />
+            ))}
+          </Subgroup>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+export function ChangesFilterControl({
+  filter,
+  counts,
+  onFilter,
+}: {
+  filter: ChangesFilter;
+  counts: Record<ChangesFilter, number>;
+  onFilter: (filter: ChangesFilter) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Filter changes"
+      className="grid grid-cols-4 gap-0.5 rounded-[6px] border border-paper-200 bg-paper-100 p-0.5"
+    >
+      {CHANGES_FILTERS.map((option) => {
+        const selected = option.value === filter;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={selected}
+            data-filter={option.value}
+            onClick={() => onFilter(option.value)}
+            className={`flex min-w-0 flex-col items-center justify-center rounded-[4px] px-1 py-1 text-center leading-tight transition-colors ${
+              selected
+                ? "bg-white text-charcoal shadow-sm ring-1 ring-paper-200"
+                : "text-warm-700 hover:bg-white/60 hover:text-charcoal"
+            }`}
+          >
+            <span className="text-[11px] font-semibold">{option.label}</span>
+            <span className={`text-[10px] tabular-nums ${selected ? "text-ember" : "text-warm-500"}`}>
+              {counts[option.value]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function useChangeGroups(markdown: string, changes: ChangeItem[], questions: QuestionItem[]) {
+  return useMemo(() => groupChanges(markdown, changes, questions), [markdown, changes, questions]);
+}
+
+export function ChangesList({
+  groups,
+  counts,
+  filter,
+}: {
+  groups: ChangeGroup[];
+  counts: Record<ChangesFilter, number>;
+  filter: ChangesFilter;
+}) {
+  if (counts.all === 0) {
+    return <p className="text-sm text-warm-500">Run the baseline to see changes and questions.</p>;
+  }
+  if (counts[filter] === 0) {
+    return <p className="text-sm text-warm-500">Nothing in this filter.</p>;
+  }
+  return (
+    <div className="space-y-3" data-changes-list>
+      {groups.map((group) => (
+        <GroupView key={group.section} group={group} filter={filter} />
+      ))}
+    </div>
+  );
+}

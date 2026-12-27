@@ -1,16 +1,21 @@
 export type RuleSource = "tim" | "jobbie";
 
+export type ChangeBucket = "check" | "done";
+
 export type ChangeItem = {
   id: string;
   label: string;
   detail: string;
   source: RuleSource;
+  section?: string;
+  bucket?: ChangeBucket;
 };
 
 export type QuestionItem = {
   id: string;
   question: string;
   source: RuleSource;
+  section?: string;
 };
 
 export type BaselineResult = {

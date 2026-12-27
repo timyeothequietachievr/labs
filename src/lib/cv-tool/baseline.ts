@@ -1,3 +1,12 @@
+import {
+  cvSections,
+  roleLabel,
+  SECTION_CONTACT,
+  SECTION_EDUCATION,
+  SECTION_EXPERIENCE,
+  SECTION_SUMMARY,
+  SECTION_WHOLE_CV,
+} from "./change-groups";
 import type { BaselineResult, ChangeItem, QuestionItem } from "./types";
 import { cleanExtractedText, dateSortKey, normalizeUrl } from "./text";
 
@@ -324,10 +333,14 @@ function projectBullets(body: string[]): string[] {
   });
 }
 
-function roleHasMetric(role: Role) {
+function hasMetric(lines: string[]) {
   return /(\d+(?:\.\d+)?%|\d+\+|\$\d|\b\d+\s+(?:designers?|direct reports|government agencies|UXers)\b|\b\d+\s+to\s+\d+\b)/i.test(
-    role.body.join(" "),
+    lines.join(" "),
   );
+}
+
+function roleHasMetric(role: Role) {
+  return hasMetric(role.body);
 }
 
 export function buildBaseline(raw: string): BaselineResult {
@@ -341,6 +354,7 @@ export function buildBaseline(raw: string): BaselineResult {
           id: "q-empty",
           question: "Paste or load a CV before running the baseline.",
           source: "tim",
+          section: SECTION_WHOLE_CV,
         },
       ],
       rejected: [],
@@ -419,6 +433,7 @@ export function buildBaseline(raw: string): BaselineResult {
   if (roles.length) {
     out.push("", "## Experience");
     for (const role of roles) {
+      // Change and question sections are matched to these headings by roleLabel.
       const heading = role.title ? `### ${role.title} — ${role.org}` : `### ${role.org}`;
       out.push("", heading, role.dates);
       const bullets = projectBullets(role.body);
@@ -431,6 +446,7 @@ export function buildBaseline(raw: string): BaselineResult {
       question:
         "I could not reliably split this CV into roles. Confirm the employer, title, and dates for each role.",
       source: "tim",
+      section: SECTION_EXPERIENCE,
     });
   }
 
@@ -466,58 +482,77 @@ export function buildBaseline(raw: string): BaselineResult {
 
   const markdown = `${out.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
 
-  changes.push({
-    id: "c-clean",
-    label: "Cleaned PDF extraction noise",
-    detail:
-      "Removed page markers and rejoined words split across line breaks. No facts were added.",
-    source: "tim",
-  });
-  if (roles.length) {
-    changes.push({
-      id: "c-order",
-      label: "Reordered experience newest first",
-      detail: `Placed ${roles.length} roles in reverse chronological order and kept each employer, title, and date from the source.`,
-      source: "tim",
-    });
-    changes.push({
-      id: "c-single",
-      label: "Moved the CV to a single-column baseline",
-      detail: "Used simple headings and bullets so the baseline stays machine readable.",
-      source: "tim",
-    });
-  }
-  if (roles.some((role) => role.body.some((line) => isProjectStart(line)))) {
-    changes.push({
-      id: "c-group",
-      label: "Grouped named client work under each role",
-      detail:
-        "Turned source lines such as client and deliverable into project bullets. No new clients were added.",
-      source: "tim",
-    });
-  }
-  if (/\*\*[^*]+\*\*/.test(markdown)) {
-    changes.push({
-      id: "c-bold",
-      label: "Bolded metrics already present in the source",
-      detail: "Bold marks numbers that already appear in the CV. No new metrics were added.",
-      source: "tim",
-    });
-  }
-  if (educationBits.length) {
-    changes.push({
-      id: "c-edu",
-      label: "Moved education to the bottom",
-      detail: "Kept the education facts from the source and placed them after experience and skills.",
-      source: "tim",
-    });
-  }
+  const sections = cvSections(markdown);
+
   if (contactBits.length) {
     changes.push({
       id: "c-contact",
       label: "Wrote contact details and URLs in full",
       detail: "Printed email, phone, and URLs from the source so the baseline works on paper.",
       source: "tim",
+      section: SECTION_CONTACT,
+      bucket: "done",
+    });
+  }
+
+  if (roles.length) {
+    changes.push({
+      id: "c-order",
+      label: "Reordered experience newest first",
+      detail: `Placed ${roles.length} roles in reverse chronological order and kept each employer, title, and date from the source.`,
+      source: "tim",
+      section: SECTION_EXPERIENCE,
+      bucket: "done",
+    });
+  }
+
+  roles.forEach((role, index) => {
+    const section = roleLabel(role.title, role.org);
+    if (role.body.some((line) => isProjectStart(line))) {
+      changes.push({
+        id: `c-group-${index}`,
+        label: "Grouped named client work into project bullets",
+        detail:
+          "Turned source lines such as client and deliverable into project bullets. Check each project kept its own deliverable. No new clients were added.",
+        source: "tim",
+        section,
+        bucket: "check",
+      });
+    }
+    if (roleHasMetric(role)) {
+      changes.push({
+        id: `c-bold-${index}`,
+        label: "Bolded metrics already in the source",
+        detail: "Bold marks numbers that already appear in this role. No new metrics were added.",
+        source: "tim",
+        section,
+        bucket: "done",
+      });
+    }
+  });
+
+  for (const section of sections) {
+    if (section.label === SECTION_CONTACT || section.label === SECTION_EXPERIENCE) continue;
+    if (roles.some((role) => roleLabel(role.title, role.org) === section.label)) continue;
+    if (!hasMetric(section.lines)) continue;
+    changes.push({
+      id: `c-bold-${section.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      label: "Bolded metrics already in the source",
+      detail: "Bold marks numbers that already appear in this section. No new metrics were added.",
+      source: "tim",
+      section: section.label,
+      bucket: "done",
+    });
+  }
+
+  if (educationBits.length) {
+    changes.push({
+      id: "c-edu",
+      label: "Moved education to the bottom",
+      detail: "Kept the education facts from the source and placed them after experience and skills.",
+      source: "tim",
+      section: SECTION_EDUCATION,
+      bucket: "done",
     });
   }
 
@@ -526,12 +561,36 @@ export function buildBaseline(raw: string): BaselineResult {
     (line, index, all) => line.length > 40 && all.indexOf(line) !== index,
   );
   if (duplicate.length) {
+    const home = sections.find((section) =>
+      section.lines.some((line) => duplicate.some((repeat) => line.includes(repeat))),
+    );
     changes.push({
       id: "c-dup",
       label: "Kept repeated source sentences once",
-      detail:
-        "The source repeats a workshop facilitation sentence. The baseline keeps that fact once.",
+      detail: `The source repeats ${duplicate.length === 1 ? "a sentence" : `${duplicate.length} sentences`}. The baseline keeps each fact once. Check nothing you meant to repeat was lost.`,
       source: "tim",
+      section: home?.label || SECTION_WHOLE_CV,
+      bucket: "check",
+    });
+  }
+
+  changes.push({
+    id: "c-clean",
+    label: "Cleaned PDF extraction noise",
+    detail:
+      "Removed page markers and rejoined words split across line breaks. No facts were added.",
+    source: "tim",
+    section: SECTION_WHOLE_CV,
+    bucket: "done",
+  });
+  if (roles.length) {
+    changes.push({
+      id: "c-single",
+      label: "Moved the CV to a single-column baseline",
+      detail: "Used simple headings and bullets so the baseline stays machine readable.",
+      source: "tim",
+      section: SECTION_WHOLE_CV,
+      bucket: "done",
     });
   }
 
@@ -540,18 +599,19 @@ export function buildBaseline(raw: string): BaselineResult {
     question:
       "The source CV has no professional summary. Should the baseline stay without one, or do you want to supply a summary in your own words?",
     source: "tim",
+    section: SECTION_SUMMARY,
   });
 
-  for (const role of roles) {
-    if (!roleHasMetric(role)) {
-      const label = role.title ? `${role.title}, ${role.org}` : role.org;
-      questions.push({
-        id: `q-metric-${role.org.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-        question: `${label}: what impact, scale, or outcome can you confirm for this role? The source does not state a number, so the baseline does not add one.`,
-        source: "tim",
-      });
-    }
-  }
+  roles.forEach((role, index) => {
+    if (roleHasMetric(role)) return;
+    const label = roleLabel(role.title, role.org);
+    questions.push({
+      id: `q-metric-${index}`,
+      question: `${label}: what impact, scale, or outcome can you confirm for this role? The source does not state a number, so the baseline does not add one.`,
+      source: "tim",
+      section: label,
+    });
+  });
 
   if (contacts.password) {
     questions.push({
@@ -559,6 +619,7 @@ export function buildBaseline(raw: string): BaselineResult {
       question:
         "The source marks a portfolio URL as password protected. Which public case-study URL should the baseline use?",
       source: "tim",
+      section: SECTION_CONTACT,
     });
   }
 
@@ -567,6 +628,7 @@ export function buildBaseline(raw: string): BaselineResult {
       id: "q-contact",
       question: "Confirm the phone number and email that should appear on the baseline.",
       source: "tim",
+      section: SECTION_CONTACT,
     });
   }
 
@@ -576,6 +638,7 @@ export function buildBaseline(raw: string): BaselineResult {
       question:
         "Some roles may not have been split cleanly from the source text. Confirm every employer, title, and date before treating this baseline as final.",
       source: "tim",
+      section: SECTION_EXPERIENCE,
     });
   }
 

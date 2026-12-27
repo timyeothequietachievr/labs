@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { ChangesFilterControl, ChangesList, useChangeGroups } from "@/components/cv-tool/ChangesList";
 import { JdReview } from "@/components/cv-tool/JdReview";
 import { KeywordPill, PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import {
@@ -20,16 +21,13 @@ import {
   readCvToolMemory,
   writeCvToolMemory,
 } from "@/lib/cv-tool/memory";
+import type { ChangesFilter } from "@/lib/cv-tool/change-groups";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
 
 type ExportStatus = {
   wired: boolean;
   message: string;
 };
-
-function sourceLabel(source: "tim" | "jobbie") {
-  return source === "tim" ? "Tim recommends" : "Jobbie recommends";
-}
 
 function PaneToggle({
   open,
@@ -103,6 +101,7 @@ export function CvToolApp({
   const [keywordsOpen, setKeywordsOpen] = useState(true);
   const [keywordsWidth, setKeywordsWidth] = useState(KEYWORDS_WIDTH_DEFAULT);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const [changesFilter, setChangesFilter] = useState<ChangesFilter>("all");
   const copiedTimer = useRef<number | null>(null);
   const keywordsRowRef = useRef<HTMLDivElement>(null);
   const keywordsDrag = useRef<{ startX: number; startWidth: number; maxWidth: number } | null>(null);
@@ -130,6 +129,7 @@ export function CvToolApp({
       setAfterOpen(true);
       setKeywordsOpen(saved.keywordsOpen);
       setKeywordsWidth(saved.keywordsWidth);
+      setChangesFilter(saved.changesFilter);
     }
     setMemoryReady(true);
   }, []);
@@ -153,6 +153,7 @@ export function CvToolApp({
       dismissed,
       keywordsOpen,
       keywordsWidth,
+      changesFilter,
     });
   }, [
     memoryReady,
@@ -172,6 +173,7 @@ export function CvToolApp({
     dismissed,
     keywordsOpen,
     keywordsWidth,
+    changesFilter,
   ]);
 
   useEffect(() => {
@@ -525,9 +527,7 @@ export function CvToolApp({
     win.print();
   }
 
-  const checklist = useMemo(() => {
-    return { changes, questions, rejected };
-  }, [changes, questions, rejected]);
+  const changeGroups = useChangeGroups(after || baseline, changes, questions);
 
   return (
     <div className="labs-shell min-h-screen">
@@ -905,8 +905,9 @@ export function CvToolApp({
             changesOpen ? "w-[22rem] shrink-0" : "pointer-events-none w-0 overflow-hidden border-0 opacity-0"
           }`}
         >
-          <div className="border-b border-paper-200 px-3 py-2">
+          <div className="space-y-2 border-b border-paper-200 px-3 py-2">
             <p className="eyebrow text-warm-500">Changes</p>
+            <ChangesFilterControl filter={changesFilter} counts={changeGroups.counts} onFilter={setChangesFilter} />
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
             {tailorMeta ? (
@@ -920,52 +921,18 @@ export function CvToolApp({
                 </p>
               </div>
             ) : null}
-            <div>
-              <p className="text-sm font-semibold text-charcoal">What changed</p>
-              {checklist.changes.length === 0 ? (
-                <p className="mt-1 text-sm text-warm-500">No changes yet.</p>
-              ) : (
-                <ul className="mt-2 space-y-2">
-                  {checklist.changes.map((item) => (
-                    <li key={item.id} className="border border-paper-200 bg-white/70 p-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-ember">
-                        {sourceLabel(item.source)}
-                      </p>
-                      <p className="text-sm font-semibold text-charcoal">{item.label}</p>
-                      <p className="text-xs text-warm-700">{item.detail}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-charcoal">Missing-info questions</p>
-              {checklist.questions.length === 0 ? (
-                <p className="mt-1 text-sm text-warm-500">No questions yet.</p>
-              ) : (
-                <ul className="mt-2 space-y-2">
-                  {checklist.questions.map((item) => (
-                    <li key={item.id} className="border border-paper-200 bg-white/70 p-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink">
-                        {sourceLabel(item.source)}
-                      </p>
-                      <p className="text-sm text-warm-700">{item.question}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            {checklist.rejected.length ? (
+            <ChangesList groups={changeGroups.groups} counts={changeGroups.counts} filter={changesFilter} />
+            {changesFilter === "all" && rejected.length ? (
               <div>
                 <p className="text-sm font-semibold text-charcoal">Not added</p>
                 <ul className="mt-2 list-disc pl-4 text-xs text-warm-700">
-                  {checklist.rejected.map((item) => (
+                  {rejected.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                 </ul>
               </div>
             ) : null}
-            {tailorMeta?.strengths.length ? (
+            {changesFilter === "all" && tailorMeta?.strengths.length ? (
               <div>
                 <p className="text-sm font-semibold text-charcoal">Strengths</p>
                 <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">
@@ -975,7 +942,7 @@ export function CvToolApp({
                 </ul>
               </div>
             ) : null}
-            {tailorMeta?.gaps.length ? (
+            {changesFilter === "all" && tailorMeta?.gaps.length ? (
               <div>
                 <p className="text-sm font-semibold text-charcoal">Gaps</p>
                 <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">

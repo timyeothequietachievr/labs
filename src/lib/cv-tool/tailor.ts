@@ -1,3 +1,4 @@
+import { cvSections, SECTION_SKILLS, SECTION_WHOLE_CV } from "./change-groups";
 import type { ChangeItem, QuestionItem, TailorResult } from "./types";
 import { factCheckText } from "./factcheck";
 import { escapeRegExp } from "./text";
@@ -103,12 +104,17 @@ export function tailorBaseline(baseline: string, jd: string, sourceCv: string): 
   const missing = terms.filter((term) => !baseline.toLowerCase().includes(term));
   const { text, bolded } = boldExisting(baseline, hits);
 
-  if (bolded.length) {
+  for (const section of cvSections(text)) {
+    const body = section.lines.join("\n").toLowerCase();
+    const inSection = bolded.filter((term) => body.includes(`**${term.toLowerCase()}`));
+    if (!inSection.length) continue;
     changes.push({
-      id: "j-bold",
-      label: "Bolded job-description words already present in the baseline",
-      detail: `Bolded: ${bolded.slice(0, 12).join(", ")}. Structure stayed the baseline structure.`,
+      id: `j-bold-${section.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      label: "Bolded job-description words already in this section",
+      detail: `Bolded: ${inSection.slice(0, 12).join(", ")}. The wording stayed the baseline wording.`,
       source: "jobbie",
+      section: section.label,
+      bucket: "done",
     });
   }
 
@@ -118,6 +124,8 @@ export function tailorBaseline(baseline: string, jd: string, sourceCv: string): 
     detail:
       "Tailor did not reorder sections or invent experience. Tim's baseline remains the source of truth.",
     source: "tim",
+    section: SECTION_WHOLE_CV,
+    bucket: "done",
   });
 
   const strengths = hits.slice(0, 6).map((term) => `Baseline already mentions ${term}.`);
@@ -130,6 +138,7 @@ export function tailorBaseline(baseline: string, jd: string, sourceCv: string): 
       id: `q-gap-${term.replace(/[^a-z0-9]+/g, "-")}`,
       question: `The job description asks for "${term}". If you have done this, say so in your own words. The tool will not add it from the job description alone.`,
       source: "tim",
+      section: SECTION_SKILLS,
     });
   }
 
@@ -139,6 +148,7 @@ export function tailorBaseline(baseline: string, jd: string, sourceCv: string): 
       id: "q-fact",
       question: `${checked.notes} Confirm or remove any number that is not in the source CV.`,
       source: "jobbie",
+      section: SECTION_WHOLE_CV,
     });
   }
 

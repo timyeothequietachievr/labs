@@ -1,3 +1,4 @@
+import { isChangesFilter, type ChangesFilter } from "@/lib/cv-tool/change-groups";
 import type { CvKeyword } from "@/lib/cv-tool/keywords";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
 
@@ -28,6 +29,7 @@ export type CvToolMemory = {
   dismissed: string[];
   keywordsOpen: boolean;
   keywordsWidth: number;
+  changesFilter: ChangesFilter;
 };
 
 function isMode(value: unknown): value is CvToolMemory["mode"] {
@@ -61,6 +63,7 @@ export function readCvToolMemory(): CvToolMemory | null {
         typeof parsed.keywordsWidth === "number" && Number.isFinite(parsed.keywordsWidth)
           ? clampKeywordsWidth(parsed.keywordsWidth)
           : KEYWORDS_WIDTH_DEFAULT,
+      changesFilter: isChangesFilter(parsed.changesFilter) ? parsed.changesFilter : "all",
     };
   } catch {
     return null;
