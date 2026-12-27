@@ -195,14 +195,18 @@ export function CvToolApp({
   function keywordsMaxWidth() {
     const row = keywordsRowRef.current?.clientWidth ?? 0;
     // Leave room for the drawer strip, the handle, and a readable job description.
-    return Math.max(KEYWORDS_WIDTH_MIN, Math.min(KEYWORDS_WIDTH_MAX, row - 28 - 6 - 240));
+    return Math.max(KEYWORDS_WIDTH_MIN, Math.min(KEYWORDS_WIDTH_MAX, row - 28 - 6 - 180));
   }
 
   function startKeywordsResize(event: React.PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    keywordsDrag.current = { startX: event.clientX, startWidth: keywordsWidth, maxWidth: keywordsMaxWidth() };
+    keywordsDrag.current = {
+      startX: event.clientX,
+      startWidth: keywordsWidth,
+      maxWidth: Math.max(keywordsWidth, keywordsMaxWidth()),
+    };
     setDragWidth(keywordsWidth);
   }
 
@@ -232,7 +236,7 @@ export function CvToolApp({
     if (event.key === "End") next = keywordsMaxWidth();
     if (next === null) return;
     event.preventDefault();
-    setKeywordsWidth(Math.min(clampKeywordsWidth(next), keywordsMaxWidth()));
+    setKeywordsWidth(Math.min(clampKeywordsWidth(next), Math.max(keywordsWidth, keywordsMaxWidth())));
   }
 
   async function loadFixture(kind: "cv" | "jd") {
