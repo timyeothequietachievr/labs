@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { JdKeywordText } from "@/components/cv-tool/JdKeywordText";
 import { keywordKey, type CvKeyword, type KeywordPriority } from "@/lib/cv-tool/keywords";
 
@@ -29,6 +29,9 @@ function classifyLine(line: string, index: number, lines: string[]): JdLine | nu
   return { kind: "p", text: trimmed };
 }
 
+const MENU_GAP = 12;
+const MENU_EDGE = 8;
+
 function LineText({ text, keywords }: { text: string; keywords: CvKeyword[] }) {
   return <JdKeywordText text={text} keywords={keywords} />;
 }
@@ -43,7 +46,34 @@ export function JdReview({
   onKeywordPriority: (text: string, priority: KeywordPriority | null) => void;
 }) {
   const [menu, setMenu] = useState<{ text: string; x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => jd.replace(/\r/g, "").split("\n"), [jd]);
+
+  useLayoutEffect(() => {
+    const node = menuRef.current;
+    if (!menu || !node) return;
+    const { width, height } = node.getBoundingClientRect();
+    const maxLeft = window.innerWidth - width - MENU_EDGE;
+    const maxTop = window.innerHeight - height - MENU_EDGE;
+    let left = menu.x + MENU_GAP;
+    let top = menu.y + MENU_GAP;
+    if (left > maxLeft) left = menu.x - MENU_GAP - width;
+    if (top > maxTop) top = menu.y - MENU_GAP - height;
+    node.style.left = `${Math.min(Math.max(MENU_EDGE, left), maxLeft)}px`;
+    node.style.top = `${Math.min(Math.max(MENU_EDGE, top), maxTop)}px`;
+    node.style.visibility = "visible";
+  }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [menu]);
   const blocks = useMemo(
     () =>
       lines
@@ -64,13 +94,7 @@ export function JdReview({
         const phrase = mark.textContent?.replace(/\s+/g, " ").trim() || "";
         const keyword = keywords.find((item) => keywordKey(item.text) === keywordKey(phrase));
         if (phrase && keyword) {
-          const rect = mark.getBoundingClientRect();
-          const host = event.currentTarget.getBoundingClientRect();
-          setMenu({
-            text: keyword.text,
-            x: Math.max(8, rect.left - host.left),
-            y: Math.max(8, rect.bottom - host.top + 6),
-          });
+          setMenu({ text: keyword.text, x: event.clientX, y: event.clientY });
           return;
         }
       }
@@ -82,13 +106,7 @@ export function JdReview({
       setMenu(null);
       return;
     }
-    const rect = range.getBoundingClientRect();
-    const host = event.currentTarget.getBoundingClientRect();
-    setMenu({
-      text,
-      x: Math.max(8, rect.left - host.left),
-      y: Math.max(8, rect.bottom - host.top + 6),
-    });
+    setMenu({ text, x: event.clientX, y: event.clientY });
   }
 
   if (!jd.trim()) {
@@ -137,8 +155,8 @@ export function JdReview({
       </div>
       {menu ? (
         <div
-          className="absolute z-10 rounded-[4px] border border-paper-200 bg-white p-2 shadow-sm"
-          style={{ left: menu.x, top: menu.y }}
+          ref={menuRef}
+          className="invisible fixed top-0 left-0 z-30 rounded-[4px] border border-paper-200 bg-white p-2 shadow-sm"
           role="dialog"
           aria-label="Keyword"
         >
