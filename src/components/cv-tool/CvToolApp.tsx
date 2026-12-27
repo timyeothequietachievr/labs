@@ -831,7 +831,7 @@ export function CvToolApp({
               </div>
               {jdEditing || !jd.trim() ? (
                 <textarea
-                  className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+                  className="min-h-0 flex-1 resize-none bg-transparent p-3 font-reading text-[15px] leading-relaxed outline-none"
                   value={jd}
                   onChange={(event) => setJd(event.target.value)}
                   onBlur={() => {
@@ -875,7 +875,7 @@ export function CvToolApp({
                 />
               </label>
               <textarea
-                className="min-h-[12rem] flex-1 resize-none bg-transparent p-3 font-reading text-[13px] leading-relaxed outline-none"
+                className="min-h-[12rem] flex-1 resize-none bg-transparent p-3 font-reading text-[15px] leading-relaxed outline-none"
                 value={sourceCv}
                 onChange={(event) => setSourceCv(event.target.value)}
                 placeholder="Paste a CV, or load Tim CV from the Project store."
@@ -967,7 +967,7 @@ export function CvToolApp({
             <div className="flex min-h-0 flex-1 flex-col">
               {afterEditing ? (
                 <textarea
-                  className="min-h-[12rem] flex-1 resize-none bg-white/60 p-3 font-mono text-[12.5px] leading-relaxed text-charcoal outline-none"
+                  className="min-h-[12rem] flex-1 resize-none bg-white/60 p-3 font-mono text-[14.5px] leading-relaxed text-charcoal outline-none"
                   value={afterDraft}
                   onChange={(event) => setAfterDraft(event.target.value)}
                   aria-label="Edit after CV Markdown"

@@ -30,7 +30,7 @@ export function CvMarkdown({ markdown }: { markdown: string }) {
     nodes.push(
       <ul key={`ul-${nodes.length}`} className="my-2 list-disc space-y-1 pl-5">
         {items.map((item, index) => (
-          <li key={index} className="font-reading text-[13px] leading-relaxed text-warm-700">
+          <li key={index} className="font-reading text-[15px] leading-relaxed text-warm-700">
             {inline(item, `li-${nodes.length}-${index}`)}
           </li>
         ))}
@@ -63,14 +63,14 @@ export function CvMarkdown({ markdown }: { markdown: string }) {
     }
     if (line.startsWith("### ")) {
       nodes.push(
-        <h4 key={index} className="mt-3 text-sm font-bold text-charcoal">
+        <h4 key={index} className="mt-3 text-[16px] font-bold text-charcoal">
           {inline(line.slice(4), `h3-${index}`)}
         </h4>,
       );
       return;
     }
     nodes.push(
-      <p key={index} className="font-reading text-[13px] leading-relaxed text-warm-700">
+      <p key={index} className="font-reading text-[15px] leading-relaxed text-warm-700">
         {inline(line, `p-${index}`)}
       </p>,
     );
