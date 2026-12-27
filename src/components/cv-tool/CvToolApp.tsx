@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { JdReview } from "@/components/cv-tool/JdReview";
-import { PriorityTitle } from "@/components/cv-tool/JdKeywordText";
+import { KeywordPill, PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import {
   boldKeywordsInMarkdown,
   keywordKey,
@@ -666,23 +666,18 @@ export function CvToolApp({
                   {keywords
                     .filter((keyword) => keyword.priority === 1)
                     .map((keyword) => (
-                      <li key={`p1-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
-                        <span className="min-w-0 flex-1">{keyword.text}</span>
+                      <li key={`p1-${keyword.text}`} className="flex items-center gap-1.5">
+                        <KeywordPill
+                          text={keyword.text}
+                          priority={1}
+                          onRemove={() => void removeKeyword(keyword.text)}
+                        />
                         <button
                           type="button"
-                          className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                          className="ml-auto h-6 shrink-0 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
                           onClick={() => void setKeywordPriority(keyword.text, 2)}
                         >
                           P2
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
-                          aria-label={`Delete keyword ${keyword.text}`}
-                          title={`Delete keyword ${keyword.text}`}
-                          onClick={() => void removeKeyword(keyword.text)}
-                        >
-                          ×
                         </button>
                       </li>
                     ))}
@@ -698,23 +693,18 @@ export function CvToolApp({
                   {keywords
                     .filter((keyword) => keyword.priority === 2)
                     .map((keyword) => (
-                      <li key={`p2-${keyword.text}`} className="flex items-center gap-1 text-sm font-bold text-charcoal">
-                        <span className="min-w-0 flex-1">{keyword.text}</span>
+                      <li key={`p2-${keyword.text}`} className="flex items-center gap-1.5">
+                        <KeywordPill
+                          text={keyword.text}
+                          priority={2}
+                          onRemove={() => void removeKeyword(keyword.text)}
+                        />
                         <button
                           type="button"
-                          className="h-6 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
+                          className="ml-auto h-6 shrink-0 rounded-[4px] border border-charcoal px-1.5 text-[11px] font-semibold"
                           onClick={() => void setKeywordPriority(keyword.text, 1)}
                         >
                           P1
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal"
-                          aria-label={`Delete keyword ${keyword.text}`}
-                          title={`Delete keyword ${keyword.text}`}
-                          onClick={() => void removeKeyword(keyword.text)}
-                        >
-                          ×
                         </button>
                       </li>
                     ))}

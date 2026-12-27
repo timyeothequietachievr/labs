@@ -18,6 +18,35 @@ export function PriorityTitle({ priority }: { priority: 1 | 2 }) {
   );
 }
 
+export function KeywordPill({
+  text,
+  priority,
+  onRemove,
+}: {
+  text: string;
+  priority: 1 | 2;
+  onRemove: () => void;
+}) {
+  return (
+    <span
+      className="inline-flex min-w-0 items-center gap-0.5 rounded-[14px] py-0.5 pr-0.5 pl-2.5 text-sm font-bold text-charcoal"
+      style={{ backgroundColor: priorityHighlight(priority) }}
+      data-keyword-pill={priority}
+    >
+      <span className="min-w-0 break-words">{text}</span>
+      <button
+        type="button"
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-charcoal/70 transition-colors hover:bg-charcoal/10 hover:text-charcoal"
+        aria-label={`Delete keyword ${text}`}
+        title={`Delete keyword ${text}`}
+        onClick={onRemove}
+      >
+        ×
+      </button>
+    </span>
+  );
+}
+
 export function JdKeywordText({ text, keywords }: { text: string; keywords: HighlightKeyword[] }) {
   return (
     <>
