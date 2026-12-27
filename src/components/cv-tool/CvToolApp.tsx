@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChangesFilterControl, ChangesList, useChangeGroups } from "@/components/cv-tool/ChangesList";
 import { JdReview } from "@/components/cv-tool/JdReview";
 import { KeywordPill, PriorityTitle } from "@/components/cv-tool/JdKeywordText";
@@ -132,7 +132,7 @@ export function CvToolApp({
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [jdEditing, setJdEditing] = useState(false);
   const [beforeOpen, setBeforeOpen] = useState(true);
-  const [afterOpen, setAfterOpen] = useState(true);
+  const [afterOpen, setAfterOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(true);
   const [keywordsOpen, setKeywordsOpen] = useState(true);
   const [keywordsWidth, setKeywordsWidth] = useState(KEYWORDS_WIDTH_DEFAULT);
@@ -174,14 +174,16 @@ export function CvToolApp({
       setKeywords(saved.keywords);
       setHighlights(saved.highlights);
       setDismissed(saved.dismissed);
-      setBeforeOpen(!saved.sourceCv.trim());
-      setAfterOpen(true);
+      const restoredTailored = saved.mode === "tailored" && Boolean(saved.tailored) && !saved.legacyTailored;
+      const restoredBaseline = !restoredTailored && saved.mode !== "source" && Boolean(saved.legacyTailored ? saved.baseline : saved.after);
+      setBeforeOpen(!restoredTailored && !restoredBaseline);
+      setAfterOpen(restoredBaseline);
       setKeywordsOpen(saved.keywordsOpen);
       setKeywordsWidth(saved.keywordsWidth);
       setChangesFilter(saved.changesFilter);
       setEditedCv(saved.editedCv);
       setTailored(saved.tailored);
-      setTailoredOpen(Boolean(saved.tailored));
+      setTailoredOpen(restoredTailored);
       setBaselineReviewed(saved.baselineReviewed);
       setBaselineConfirmed(saved.baselineConfirmed);
       if (saved.legacyTailored) {
@@ -333,6 +335,8 @@ export function CvToolApp({
     setRejected([]);
     setTailorMeta(null);
     setTailored(null);
+    setBeforeOpen(true);
+    setAfterOpen(false);
     setTailoredOpen(false);
     setBaselineReviewed(false);
     setBaselineConfirmed([]);
@@ -461,6 +465,7 @@ export function CvToolApp({
     if (editedCv.trim()) {
       setBeforeOpen(false);
       setAfterOpen(true);
+      setTailoredOpen(false);
       await saveAndReview("baseline", editedCv);
       return;
     }
@@ -495,6 +500,7 @@ export function CvToolApp({
       setBaselineConfirmed([]);
       setBeforeOpen(false);
       setAfterOpen(true);
+      setTailoredOpen(false);
       setEditingVersion(null);
       setSectionEdit(null);
       setFocusedChange(null);
@@ -697,10 +703,12 @@ export function CvToolApp({
     await setKeywordPriority(text, null);
   }
 
-  function selectVersion(version: ReviewedVersion) {
-    if (version === "tailored" && !tailored) return;
-    if (version === "baseline" && !afterMarkdown) return;
-    setMode(version);
+  function expandVersion(version: "source" | ReviewedVersion) {
+    setBeforeOpen(version === "source");
+    setAfterOpen(version === "baseline");
+    setTailoredOpen(version === "tailored");
+    if (version === "tailored" && tailored) setMode("tailored");
+    if (version === "baseline" && afterMarkdown) setMode("baseline");
   }
 
   function startVersionEdit(version: ReviewedVersion) {
@@ -711,8 +719,7 @@ export function CvToolApp({
     setAfterDraft(version === "tailored" ? tailored?.markdown || "" : afterMarkdown);
     setEditingVersion(version);
     setMode(version);
-    if (version === "tailored") setTailoredOpen(true);
-    else setAfterOpen(true);
+    expandVersion(version);
   }
 
   function showChangeSection(item: FocusItem) {
@@ -726,8 +733,7 @@ export function CvToolApp({
       return;
     }
     if (!reviewedMarkdown) return;
-    if (version === "tailored") setTailoredOpen(true);
-    else setAfterOpen(true);
+    expandVersion(version);
     setFocusedChange((current) => ({ ...item, version, nonce: (current?.nonce || 0) + 1 }));
   }
 
@@ -861,9 +867,17 @@ export function CvToolApp({
   }
 
   const showingTailored = reviewedVersion === "tailored" && tailored !== null;
-  const shownChanges = showingTailored && tailored ? tailored.changes : changes;
-  const shownQuestions = showingTailored && tailored ? tailored.questions : questions;
-  const shownTailorMeta = showingTailored && tailored ? tailored.meta : tailorMeta;
+  const noReviewedVersion =
+    beforeOpen || (tailoredOpen && !tailored) || (afterOpen && !afterMarkdown);
+  const shownChanges = useMemo(
+    () => (noReviewedVersion ? [] : showingTailored && tailored ? tailored.changes : changes),
+    [noReviewedVersion, showingTailored, tailored, changes],
+  );
+  const shownQuestions = useMemo(
+    () => (noReviewedVersion ? [] : showingTailored && tailored ? tailored.questions : questions),
+    [noReviewedVersion, showingTailored, tailored, questions],
+  );
+  const shownTailorMeta = noReviewedVersion ? null : showingTailored && tailored ? tailored.meta : tailorMeta;
   const shownReviewed = showingTailored && tailored ? tailored.reviewed : baselineReviewed;
   const changeGroups = useChangeGroups(
     showingTailored && tailored ? tailored.markdown : after || baseline,
@@ -1130,7 +1144,10 @@ export function CvToolApp({
         <div className="flex min-h-0 min-w-0 flex-col gap-3">
         <section className={`${paneClass} ${beforeOpen ? "min-h-0 flex-1" : "shrink-0"}`}>
           <div className="flex items-center gap-1.5 border-b border-paper-200 px-3 py-2">
-            <PaneToggle open={beforeOpen} label="CV: Original" onToggle={() => setBeforeOpen((open) => !open)} />
+            <PaneToggle open={beforeOpen} label="CV: Original" onToggle={() => {
+              if (beforeOpen) setBeforeOpen(false);
+              else expandVersion("source");
+            }} />
             <p className="eyebrow normal-case tracking-normal text-warm-500">CV: Original</p>
           </div>
           {beforeOpen ? (
@@ -1173,7 +1190,6 @@ export function CvToolApp({
               className={`${paneClass} ${open ? "min-h-0 flex-1" : "shrink-0"} ${selected ? "ring-1 ring-warm-500" : ""}`}
               data-panel={version === "tailored" ? "tailored-cv" : "after-cv"}
               data-reviewing={selected ? "true" : "false"}
-              onClick={() => selectVersion(version)}
             >
               <div className="border-b border-paper-200 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1181,8 +1197,9 @@ export function CvToolApp({
                     open={open}
                     label={label}
                     onToggle={() => {
-                      if (version === "tailored") setTailoredOpen((value) => !value);
-                      else setAfterOpen((value) => !value);
+                      if (!open) expandVersion(version);
+                      else if (version === "tailored") setTailoredOpen(false);
+                      else setAfterOpen(false);
                     }}
                   />
                   <p className="eyebrow normal-case tracking-normal text-warm-500">{label}</p>
@@ -1338,6 +1355,7 @@ export function CvToolApp({
         )}
 
         <aside
+          data-changes-version={beforeOpen ? "source" : tailoredOpen ? "tailored" : afterOpen ? "baseline" : reviewedVersion}
           aria-hidden={!changesOpen}
           className={`flex min-h-[28rem] min-w-0 flex-col border border-paper-200 bg-paper-soft/80 ${
             changesOpen ? "w-[22rem] shrink-0" : "pointer-events-none w-0 overflow-hidden border-0 opacity-0"
@@ -1345,28 +1363,6 @@ export function CvToolApp({
         >
           <div className="space-y-2 border-b border-paper-200 px-3 py-2">
             <p className="eyebrow text-warm-500">Changes</p>
-            <div role="group" aria-label="CV version under review" className="grid grid-cols-2 gap-1" data-changes-version={reviewedVersion}>
-              {(["baseline", "tailored"] as const).map((version) => (
-                <button
-                  key={version}
-                  type="button"
-                  aria-pressed={reviewedVersion === version}
-                  disabled={version === "tailored" ? !tailored : !afterMarkdown}
-                  onClick={() => {
-                    selectVersion(version);
-                    if (version === "tailored") setTailoredOpen(true);
-                    else setAfterOpen(true);
-                  }}
-                  className={`rounded-[4px] border px-2 py-1 text-xs font-semibold disabled:opacity-40 ${
-                    reviewedVersion === version
-                      ? "border-charcoal bg-white text-charcoal"
-                      : "border-paper-200 text-warm-700 hover:bg-white"
-                  }`}
-                >
-                  {VERSION_LABEL[version]}
-                </button>
-              ))}
-            </div>
             <ChangesFilterControl filter={changesFilter} counts={changeGroups.counts} onFilter={setChangesFilter} />
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
@@ -1389,12 +1385,16 @@ export function CvToolApp({
               onSelect={showChangeSection}
               selectedId={focusedChange?.version === reviewedVersion ? focusedChange.id : undefined}
               emptyMessage={
-                shownReviewed
-                  ? `No changes remain in ${VERSION_LABEL[reviewedVersion]}.`
-                  : "Run the baseline to see changes and questions."
+                beforeOpen && (afterMarkdown || tailored)
+                  ? "CV: Original has no review changes. Expand CV: Baseline edits or CV: Tailored to JD to see its changes."
+                  : tailoredOpen && !tailored
+                    ? "Tailor from baseline to see changes for CV: Tailored to JD."
+                    : shownReviewed
+                      ? `No changes remain in ${VERSION_LABEL[reviewedVersion]}.`
+                      : "Run the baseline to see changes and questions."
               }
             />
-            {changesFilter === "all" && !showingTailored && rejected.length ? (
+            {changesFilter === "all" && !noReviewedVersion && !showingTailored && rejected.length ? (
               <div>
                 <p className="text-sm font-semibold text-charcoal">Not added</p>
                 <ul className="mt-2 list-disc pl-4 text-xs text-warm-700">
