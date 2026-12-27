@@ -25,6 +25,8 @@ const DATE_LINE = new RegExp(
 );
 
 const SECTION = new Set([
+  "summary",
+  "professional summary",
   "experience",
   "experience (cont'd)",
   "education",
@@ -213,6 +215,8 @@ function parseRoles(lines: string[]): Role[] {
       continue;
     }
     if (
+      key === "summary" ||
+      key === "professional summary" ||
       key === "expertise" ||
       key.startsWith("expertise (cont") ||
       key === "education" ||
@@ -343,8 +347,44 @@ function roleHasMetric(role: Role) {
   return hasMetric(role.body);
 }
 
+const MARKDOWN_SECTION_SOURCE: Record<string, string> = {
+  skills: "Expertise",
+  writing: "Author",
+  speaking: "Public speaking",
+  tools: "Software and OS",
+};
+
+/** Turns baseline Markdown, such as a saved After CV edit, back into the plain CV text the parser reads. */
+export function markdownCvToSource(markdown: string): string {
+  const lines = markdown.replace(/\r/g, "").split("\n");
+  if (!/^#\s+\S/.test(lines.find((line) => line.trim())?.trim() || "")) return markdown;
+  if (!lines.some((line) => /^##\s+\S/.test(line))) return markdown;
+  const out: string[] = [];
+  let inExperience = false;
+  for (const raw of lines) {
+    const line = raw.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\s+$/, "");
+    const h1 = line.match(/^#\s+(.+)$/);
+    const h2 = line.match(/^##\s+(.+)$/);
+    const h3 = line.match(/^###\s+(.+)$/);
+    if (h1) out.push(h1[1].trim());
+    else if (h2) {
+      inExperience = norm(h2[1]) === "experience";
+      out.push(MARKDOWN_SECTION_SOURCE[norm(h2[1])] || h2[1].trim());
+    } else if (!inExperience && /^[-•]\s+/.test(line)) {
+      out.push(line.replace(/^[-•]\s+/, ""));
+    } else if (h3) {
+      const [title, org] = h3[1].split(/\s+—\s+/);
+      if (org) out.push(org.trim(), title.trim());
+      else out.push(title.trim());
+    } else {
+      out.push(line.replace(/^(?:Phone|Email|LinkedIn|Portfolio|Writing|Site):\s+/, ""));
+    }
+  }
+  return out.join("\n");
+}
+
 export function buildBaseline(raw: string): BaselineResult {
-  const source = raw.trim();
+  const source = markdownCvToSource(raw).trim();
   if (!source) {
     return {
       markdown: "",
@@ -415,6 +455,7 @@ export function buildBaseline(raw: string): BaselineResult {
   });
 
   const skills = skillBlocks(lines);
+  const summary = collectBlock(lines, ["summary", "professional summary"], (line) => isSection(line));
 
   const out: string[] = [];
   out.push(`# ${name}`);
@@ -429,6 +470,7 @@ export function buildBaseline(raw: string): BaselineResult {
     contacts.site ? `Site: ${contacts.site}` : "",
   ].filter(Boolean);
   if (contactBits.length) out.push("", contactBits.join("  \n"));
+  if (summary.length) out.push("", "## Summary", "", ...summary.map((line) => boldMetrics(line)));
 
   if (roles.length) {
     out.push("", "## Experience");
@@ -594,13 +636,15 @@ export function buildBaseline(raw: string): BaselineResult {
     });
   }
 
-  questions.push({
-    id: "q-summary",
-    question:
-      "The source CV has no professional summary. Should the baseline stay without one, or do you want to supply a summary in your own words?",
-    source: "tim",
-    section: SECTION_SUMMARY,
-  });
+  if (!summary.length) {
+    questions.push({
+      id: "q-summary",
+      question:
+        "The source CV has no professional summary. Should the baseline stay without one, or do you want to supply a summary in your own words?",
+      source: "tim",
+      section: SECTION_SUMMARY,
+    });
+  }
 
   roles.forEach((role, index) => {
     if (roleHasMetric(role)) return;

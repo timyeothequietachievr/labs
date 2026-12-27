@@ -30,6 +30,7 @@ export type CvToolMemory = {
   keywordsOpen: boolean;
   keywordsWidth: number;
   changesFilter: ChangesFilter;
+  editedCv: string;
 };
 
 function isMode(value: unknown): value is CvToolMemory["mode"] {
@@ -64,6 +65,7 @@ export function readCvToolMemory(): CvToolMemory | null {
           ? clampKeywordsWidth(parsed.keywordsWidth)
           : KEYWORDS_WIDTH_DEFAULT,
       changesFilter: isChangesFilter(parsed.changesFilter) ? parsed.changesFilter : "all",
+      editedCv: typeof parsed.editedCv === "string" ? parsed.editedCv : "",
     };
   } catch {
     return null;

@@ -67,6 +67,20 @@ function CopyIcon() {
   );
 }
 
+function EditIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none">
+      <path
+        d="M10.6 2.9a1.4 1.4 0 0 1 2 2L5.3 12.2 2.5 13l.8-2.8 7.3-7.3Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M9.5 4l2.5 2.5" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
 export function CvToolApp({
   email,
   notionStatus,
@@ -102,11 +116,15 @@ export function CvToolApp({
   const [keywordsWidth, setKeywordsWidth] = useState(KEYWORDS_WIDTH_DEFAULT);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [changesFilter, setChangesFilter] = useState<ChangesFilter>("all");
+  const [editedCv, setEditedCv] = useState("");
+  const [afterEditing, setAfterEditing] = useState(false);
+  const [afterDraft, setAfterDraft] = useState("");
   const copiedTimer = useRef<number | null>(null);
   const keywordsRowRef = useRef<HTMLDivElement>(null);
   const keywordsDrag = useRef<{ startX: number; startWidth: number; maxWidth: number } | null>(null);
 
   const afterMarkdown = mode === "source" ? "" : after;
+  const afterIsEdit = Boolean(editedCv) && after === editedCv;
 
   useLayoutEffect(() => {
     const saved = readCvToolMemory();
@@ -130,6 +148,7 @@ export function CvToolApp({
       setKeywordsOpen(saved.keywordsOpen);
       setKeywordsWidth(saved.keywordsWidth);
       setChangesFilter(saved.changesFilter);
+      setEditedCv(saved.editedCv);
     }
     setMemoryReady(true);
   }, []);
@@ -154,6 +173,7 @@ export function CvToolApp({
       keywordsOpen,
       keywordsWidth,
       changesFilter,
+      editedCv,
     });
   }, [
     memoryReady,
@@ -174,6 +194,7 @@ export function CvToolApp({
     keywordsOpen,
     keywordsWidth,
     changesFilter,
+    editedCv,
   ]);
 
   useEffect(() => {
@@ -253,6 +274,8 @@ export function CvToolApp({
       }
       if (kind === "cv") {
         setSourceCv(data.text);
+        setEditedCv("");
+        setAfterEditing(false);
         setBaseline("");
         setAfter("");
         setMode("source");
@@ -302,7 +325,7 @@ export function CvToolApp({
       const res = await fetch("/api/cv-tool/baseline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cv: sourceCv }),
+        body: JSON.stringify({ cv: editedCv.trim() ? editedCv : sourceCv }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -318,7 +341,12 @@ export function CvToolApp({
       setTailorMeta(null);
       setBeforeOpen(false);
       setAfterOpen(true);
-      setStatus("Baseline ready. This is the source of truth for any later tailor.");
+      setAfterEditing(false);
+      setStatus(
+        editedCv.trim()
+          ? "Baseline ready from your saved After CV edit. This is the source of truth for any later tailor."
+          : "Baseline ready. This is the source of truth for any later tailor.",
+      );
     } finally {
       setBusy(false);
     }
@@ -484,6 +512,33 @@ export function CvToolApp({
 
   async function removeKeyword(text: string) {
     await setKeywordPriority(text, null);
+  }
+
+  function startAfterEdit() {
+    setAfterDraft(afterMarkdown);
+    setAfterEditing(true);
+    setAfterOpen(true);
+  }
+
+  function cancelAfterEdit() {
+    setAfterEditing(false);
+    setAfterDraft("");
+  }
+
+  function saveAfterEdit() {
+    const next = afterDraft.replace(/\r/g, "");
+    if (!next.trim()) return;
+    setAfter(next);
+    setEditedCv(next);
+    if (mode === "source") setMode("baseline");
+    setAfterEditing(false);
+    setAfterDraft("");
+    setStatus("Saved your After CV edit. The next baseline run starts from this edited copy.");
+  }
+
+  function forgetAfterEdit() {
+    setEditedCv("");
+    setStatus("The next baseline run starts from the Before CV.");
   }
 
   async function copyAfterCv() {
@@ -803,6 +858,8 @@ export function CvToolApp({
                     const file = event.target.files?.[0];
                     if (!file) return;
                     setSourceCv(await file.text());
+                    setEditedCv("");
+                    setAfterEditing(false);
                     setBaseline("");
                     setAfter("");
                     setMode("source");
@@ -825,7 +882,14 @@ export function CvToolApp({
             <div className="flex items-center gap-1.5">
               <PaneToggle open={afterOpen} label="After CV" onToggle={() => setAfterOpen((open) => !open)} />
               <p className="eyebrow text-warm-500">
-                After CV {mode === "tailored" ? "· tailored" : mode === "baseline" ? "· baseline" : ""}
+                After CV{" "}
+                {afterIsEdit
+                  ? "· your edit"
+                  : mode === "tailored"
+                    ? "· tailored"
+                    : mode === "baseline"
+                      ? "· baseline"
+                      : ""}
               </p>
               <button
                 type="button"
@@ -837,16 +901,73 @@ export function CvToolApp({
               >
                 <CopyIcon />
               </button>
+              <button
+                type="button"
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-[4px] hover:bg-white hover:text-charcoal disabled:opacity-40 ${
+                  afterEditing ? "bg-white text-ember" : "text-warm-500"
+                }`}
+                onClick={startAfterEdit}
+                disabled={!afterMarkdown || afterEditing}
+                aria-label="Edit after CV"
+                aria-pressed={afterEditing}
+                title="Edit after CV"
+              >
+                <EditIcon />
+              </button>
               {copiedAfter ? (
                 <span className="text-xs font-semibold text-ember" role="status">
                   Copied
                 </span>
               ) : null}
+              {afterEditing ? (
+                <div className="ml-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    className="h-7 rounded-[4px] border border-charcoal px-2.5 text-xs font-semibold text-charcoal"
+                    onClick={cancelAfterEdit}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="h-7 rounded-[4px] bg-ember px-2.5 text-xs font-semibold text-paper disabled:opacity-50"
+                    onClick={saveAfterEdit}
+                    disabled={!afterDraft.trim()}
+                  >
+                    Save
+                  </button>
+                </div>
+              ) : null}
             </div>
+            {afterMarkdown || editedCv ? (
+              <p className="mt-1 text-xs text-warm-700" data-baseline-input={editedCv ? "edited" : "before"}>
+                Next baseline runs from{" "}
+                <span className="font-semibold text-charcoal">
+                  {editedCv ? "your saved After CV edit" : "the Before CV"}
+                </span>
+                {editedCv ? (
+                  <>
+                    {" · "}
+                    <button type="button" className="underline hover:text-ember" onClick={forgetAfterEdit}>
+                      Use the Before CV instead
+                    </button>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </div>
           {afterOpen ? (
             <div className="flex min-h-0 flex-1 flex-col">
-              {afterMarkdown ? (
+              {afterEditing ? (
+                <textarea
+                  className="min-h-[12rem] flex-1 resize-none bg-white/60 p-3 font-mono text-[12.5px] leading-relaxed text-charcoal outline-none"
+                  value={afterDraft}
+                  onChange={(event) => setAfterDraft(event.target.value)}
+                  aria-label="Edit after CV Markdown"
+                  spellCheck
+                  autoFocus
+                />
+              ) : afterMarkdown ? (
                 <div className="min-h-0 flex-1 overflow-auto p-3" aria-label="After CV">
                   <CvMarkdown markdown={afterMarkdown} />
                 </div>
