@@ -8,7 +8,42 @@ import {
   type ChangesFilter,
   type GroupedChange,
 } from "@/lib/cv-tool/change-groups";
+import type { FocusItem } from "@/lib/cv-tool/section-focus";
 import type { ChangeItem, QuestionItem, RuleSource } from "@/lib/cv-tool/types";
+
+type Navigation = {
+  onSelect?: (item: FocusItem) => void;
+  selectedId?: string;
+};
+
+function cardClass(navigation: Navigation, id: string) {
+  if (!navigation.onSelect) return "border border-paper-200 bg-white/70 p-2";
+  return `cursor-pointer border p-2 transition-colors hover:border-ember ${
+    navigation.selectedId === id ? "border-ember bg-ember-100/60" : "border-paper-200 bg-white/70"
+  }`;
+}
+
+function CardContent({
+  item,
+  navigation,
+  children,
+}: {
+  item: FocusItem;
+  navigation: Navigation;
+  children: React.ReactNode;
+}) {
+  if (!navigation.onSelect) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+      aria-pressed={navigation.selectedId === item.id}
+      title={`Show ${item.section} in the CV`}
+    >
+      {children}
+    </button>
+  );
+}
 
 function sourceLabel(source: RuleSource) {
   return source === "tim" ? "Tim recommends" : "Jobbie recommends";
@@ -20,7 +55,10 @@ function ConfirmButton({ id, onConfirm }: { id: string; onConfirm?: (id: string)
     <button
       type="button"
       className="mt-1.5 text-xs font-semibold text-charcoal underline hover:text-ember"
-      onClick={() => onConfirm(id)}
+      onClick={(event) => {
+        event.stopPropagation();
+        onConfirm(id);
+      }}
       data-confirm-id={id}
     >
       Mark as reviewed
@@ -30,16 +68,30 @@ function ConfirmButton({ id, onConfirm }: { id: string; onConfirm?: (id: string)
 
 function ChangeCard({
   item,
+  section,
+  navigation,
   onConfirm,
 }: {
   item: GroupedChange;
+  section: string;
+  navigation: Navigation;
   onConfirm?: (id: string) => void;
 }) {
+  const focus = { id: item.id, section, detail: item.detail };
   return (
-    <li className="border border-paper-200 bg-white/70 p-2" data-change-id={item.id}>
-      <p className="text-[11px] font-bold tracking-wide text-ember uppercase">{sourceLabel(item.source)}</p>
-      <p className="text-sm font-semibold text-charcoal">{item.label}</p>
-      <p className="text-xs text-warm-700">{item.detail}</p>
+    <li
+      className={cardClass(navigation, item.id)}
+      data-change-id={item.id}
+      onClick={(event) => {
+        if (event.detail !== 0 && window.getSelection()?.toString()) return;
+        navigation.onSelect?.(focus);
+      }}
+    >
+      <CardContent item={focus} navigation={navigation}>
+        <span className="block text-[11px] font-bold tracking-wide text-ember uppercase">{sourceLabel(item.source)}</span>
+        <span className="block text-sm font-semibold text-charcoal">{item.label}</span>
+        <span className="block text-xs text-warm-700">{item.detail}</span>
+      </CardContent>
       <ConfirmButton id={item.id} onConfirm={onConfirm} />
     </li>
   );
@@ -71,10 +123,12 @@ function GroupView({
   group,
   filter,
   onConfirm,
+  navigation,
 }: {
   group: ChangeGroup;
   filter: ChangesFilter;
   onConfirm?: (id: string) => void;
+  navigation: Navigation;
 }) {
   const showAnswer = (filter === "all" || filter === "answer") && group.answer.length > 0;
   const showCheck = (filter === "all" || filter === "check") && group.check.length > 0;
@@ -86,29 +140,42 @@ function GroupView({
       <div className="mt-2 space-y-3">
         {showAnswer ? (
           <Subgroup title="Needs your answer" tone="text-ink" count={group.answer.length}>
-            {group.answer.map((item) => (
-              <li key={item.id} className="flex gap-2 border border-paper-200 bg-white/70 p-2" data-question-id={item.id}>
-                <span className="font-display text-sm font-semibold text-ink tabular-nums">{item.number}.</span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold tracking-wide text-ink uppercase">{sourceLabel(item.source)}</p>
-                  <p className="text-sm text-warm-700">{item.text}</p>
-                  <ConfirmButton id={item.id} onConfirm={onConfirm} />
-                </div>
-              </li>
-            ))}
+            {group.answer.map((item) => {
+              const focus = { id: item.id, section: group.section, detail: item.text };
+              return (
+                <li
+                  key={item.id}
+                  className={`flex gap-2 ${cardClass(navigation, item.id)}`}
+                  data-question-id={item.id}
+                  onClick={(event) => {
+                    if (event.detail !== 0 && window.getSelection()?.toString()) return;
+                    navigation.onSelect?.(focus);
+                  }}
+                >
+                  <span className="font-display text-sm font-semibold text-ink tabular-nums">{item.number}.</span>
+                  <div className="min-w-0 flex-1">
+                    <CardContent item={focus} navigation={navigation}>
+                      <span className="block text-[11px] font-bold tracking-wide text-ink uppercase">{sourceLabel(item.source)}</span>
+                      <span className="block text-sm text-warm-700">{item.text}</span>
+                    </CardContent>
+                    <ConfirmButton id={item.id} onConfirm={onConfirm} />
+                  </div>
+                </li>
+              );
+            })}
           </Subgroup>
         ) : null}
         {showCheck ? (
           <Subgroup title="Check these" tone="text-ember" count={group.check.length}>
               {group.check.map((item) => (
-                <ChangeCard key={item.id} item={item} onConfirm={onConfirm} />
+                <ChangeCard key={item.id} item={item} section={group.section} navigation={navigation} onConfirm={onConfirm} />
             ))}
           </Subgroup>
         ) : null}
         {showDone ? (
           <Subgroup title="Done for you" tone="text-warm-700" count={group.done.length}>
             {group.done.map((item) => (
-              <ChangeCard key={item.id} item={item} />
+              <ChangeCard key={item.id} item={item} section={group.section} navigation={navigation} />
             ))}
           </Subgroup>
         ) : null}
@@ -167,12 +234,16 @@ export function ChangesList({
   counts,
   filter,
   onConfirm,
+  onSelect,
+  selectedId,
   emptyMessage = "Run the baseline to see changes and questions.",
 }: {
   groups: ChangeGroup[];
   counts: Record<ChangesFilter, number>;
   filter: ChangesFilter;
   onConfirm?: (id: string) => void;
+  onSelect?: (item: FocusItem) => void;
+  selectedId?: string;
   emptyMessage?: string;
 }) {
   if (counts.all === 0) {
@@ -184,7 +255,7 @@ export function ChangesList({
   return (
     <div className="space-y-3" data-changes-list>
       {groups.map((group) => (
-        <GroupView key={group.section} group={group} filter={filter} onConfirm={onConfirm} />
+        <GroupView key={group.section} group={group} filter={filter} onConfirm={onConfirm} navigation={{ onSelect, selectedId }} />
       ))}
     </div>
   );

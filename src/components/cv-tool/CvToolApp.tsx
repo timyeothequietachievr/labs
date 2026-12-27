@@ -12,7 +12,15 @@ import {
   type CvKeyword,
   type KeywordPriority,
 } from "@/lib/cv-tool/keywords";
-import { CvMarkdown } from "@/lib/cv-tool/markdown";
+import { CvSectionView } from "@/components/cv-tool/CvSectionView";
+import {
+  locateEditedSection,
+  locateSection,
+  replaceSection,
+  sectionDraft,
+  type FocusItem,
+  type SectionTarget,
+} from "@/lib/cv-tool/section-focus";
 import {
   clampKeywordsWidth,
   KEYWORDS_WIDTH_DEFAULT,
@@ -137,6 +145,8 @@ export function CvToolApp({
   const [tailoredOpen, setTailoredOpen] = useState(false);
   const [baselineReviewed, setBaselineReviewed] = useState(false);
   const [baselineConfirmed, setBaselineConfirmed] = useState<ConfirmedReview[]>([]);
+  const [focusedChange, setFocusedChange] = useState<(FocusItem & { version: ReviewedVersion; nonce: number }) | null>(null);
+  const [sectionEdit, setSectionEdit] = useState<{ target: SectionTarget; source: string } | null>(null);
   const [copiedVersion, setCopiedVersion] = useState<ReviewedVersion | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const keywordsRowRef = useRef<HTMLDivElement>(null);
@@ -310,6 +320,8 @@ export function CvToolApp({
   }
 
   function clearGeneratedVersions() {
+    setFocusedChange(null);
+    setSectionEdit(null);
     setEditedCv("");
     setEditingVersion(null);
     setAfterDraft("");
@@ -431,12 +443,15 @@ export function CvToolApp({
       }
       setMode(version);
       setEditingVersion(null);
+      setSectionEdit(null);
       setAfterDraft("");
       setStatus(remainingStatus(version, review));
+      return true;
     } catch (error) {
       setStatus(
         `${error instanceof Error ? error.message : "Could not check the saved CV."} Your edit is still open in the editor.`,
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -481,6 +496,8 @@ export function CvToolApp({
       setBeforeOpen(false);
       setAfterOpen(true);
       setEditingVersion(null);
+      setSectionEdit(null);
+      setFocusedChange(null);
       setStatus("Baseline ready. This is the source of truth for any later tailor.");
     } finally {
       setBusy(false);
@@ -533,6 +550,8 @@ export function CvToolApp({
       setAfterOpen(false);
       setBeforeOpen(false);
       setEditingVersion(null);
+      setSectionEdit(null);
+      setFocusedChange(null);
       setStatus(data.summary);
     } finally {
       setBusy(false);
@@ -696,14 +715,66 @@ export function CvToolApp({
     else setAfterOpen(true);
   }
 
+  function showChangeSection(item: FocusItem) {
+    const version = reviewedVersion;
+    if (editingVersion) {
+      if (sectionEdit && focusedChange && editingVersion === version && focusedChange.id === item.id) {
+        setFocusedChange({ ...focusedChange, nonce: focusedChange.nonce + 1 });
+      } else {
+        setStatus(`Save or cancel your edit to ${VERSION_LABEL[editingVersion]} first.`);
+      }
+      return;
+    }
+    if (!reviewedMarkdown) return;
+    if (version === "tailored") setTailoredOpen(true);
+    else setAfterOpen(true);
+    setFocusedChange((current) => ({ ...item, version, nonce: (current?.nonce || 0) + 1 }));
+  }
+
+  function startSectionEdit(version: ReviewedVersion) {
+    if (!focusedChange || focusedChange.version !== version || busy) return;
+    if (editingVersion) {
+      setStatus(`Save or cancel your edit to ${VERSION_LABEL[editingVersion]} first.`);
+      return;
+    }
+    const markdown = version === "tailored" ? tailored?.markdown || "" : afterMarkdown;
+    const target = locateSection(markdown, focusedChange.section, focusedChange.id);
+    setSectionEdit({ target, source: markdown });
+    setAfterDraft(sectionDraft(markdown, target));
+    setEditingVersion(version);
+    setMode(version);
+  }
+
   function cancelAfterEdit() {
     setEditingVersion(null);
+    setSectionEdit(null);
     setAfterDraft("");
   }
 
   function saveAfterEdit() {
+    if (!editingVersion || busy) return;
+    if (sectionEdit) {
+      const version = editingVersion;
+      const current = version === "tailored" ? tailored?.markdown || "" : afterMarkdown;
+      const target = sectionEdit.target;
+      if (current !== sectionEdit.source) {
+        setStatus("This CV changed while you were editing the section. Cancel and open the section again.");
+        return;
+      }
+      const next = replaceSection(current, target, afterDraft);
+      if (!next.trim()) return;
+      const draft = afterDraft;
+      void saveAndReview(version, next).then((saved) => {
+        if (!saved) return;
+        const { section } = locateEditedSection(current, target, next, draft);
+        setFocusedChange((focus) =>
+          focus && focus.version === version ? { ...focus, section, detail: "" } : focus,
+        );
+      });
+      return;
+    }
     const next = afterDraft.replace(/\r/g, "");
-    if (!next.trim() || !editingVersion || busy) return;
+    if (!next.trim()) return;
     void saveAndReview(editingVersion, next);
   }
 
@@ -1143,7 +1214,7 @@ export function CvToolApp({
                       Copied
                     </span>
                   ) : null}
-                  {editing ? (
+                  {editing && !sectionEdit ? (
                     <div className="ml-auto flex items-center gap-1.5">
                       <button
                         type="button"
@@ -1188,7 +1259,7 @@ export function CvToolApp({
               </div>
               {open ? (
                 <div className="flex min-h-0 flex-1 flex-col">
-                  {editing ? (
+                  {editing && !sectionEdit ? (
                     <textarea
                       className="min-h-[12rem] flex-1 resize-none bg-white/60 p-3 font-mono text-[14.5px] leading-relaxed text-charcoal outline-none"
                       value={afterDraft}
@@ -1199,9 +1270,19 @@ export function CvToolApp({
                       readOnly={busy}
                     />
                   ) : markdown ? (
-                    <div className="min-h-0 flex-1 overflow-auto p-3" aria-label={label}>
-                      <CvMarkdown markdown={markdown} />
-                    </div>
+                    <CvSectionView
+                      markdown={markdown}
+                      label={label}
+                      focus={focusedChange?.version === version ? focusedChange : null}
+                      editing={editing && sectionEdit !== null}
+                      draft={afterDraft}
+                      busy={busy}
+                      onEdit={() => startSectionEdit(version)}
+                      onDraft={setAfterDraft}
+                      onSave={saveAfterEdit}
+                      onCancel={cancelAfterEdit}
+                      onDismiss={() => setFocusedChange(null)}
+                    />
                   ) : (
                     <p className="p-3 text-sm text-warm-500">
                       {version === "tailored"
@@ -1306,6 +1387,8 @@ export function CvToolApp({
               counts={changeGroups.counts}
               filter={changesFilter}
               onConfirm={confirmReviewItem}
+              onSelect={showChangeSection}
+              selectedId={focusedChange?.version === reviewedVersion ? focusedChange.id : undefined}
               emptyMessage={
                 shownReviewed
                   ? `No changes remain in ${VERSION_LABEL[reviewedVersion]}.`
