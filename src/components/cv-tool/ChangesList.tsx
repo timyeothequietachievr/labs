@@ -14,12 +14,33 @@ function sourceLabel(source: RuleSource) {
   return source === "tim" ? "Tim recommends" : "Jobbie recommends";
 }
 
-function ChangeCard({ item }: { item: GroupedChange }) {
+function ConfirmButton({ id, onConfirm }: { id: string; onConfirm?: (id: string) => void }) {
+  if (!onConfirm) return null;
+  return (
+    <button
+      type="button"
+      className="mt-1.5 text-xs font-semibold text-charcoal underline hover:text-ember"
+      onClick={() => onConfirm(id)}
+      data-confirm-id={id}
+    >
+      Mark as reviewed
+    </button>
+  );
+}
+
+function ChangeCard({
+  item,
+  onConfirm,
+}: {
+  item: GroupedChange;
+  onConfirm?: (id: string) => void;
+}) {
   return (
     <li className="border border-paper-200 bg-white/70 p-2" data-change-id={item.id}>
       <p className="text-[11px] font-bold tracking-wide text-ember uppercase">{sourceLabel(item.source)}</p>
       <p className="text-sm font-semibold text-charcoal">{item.label}</p>
       <p className="text-xs text-warm-700">{item.detail}</p>
+      <ConfirmButton id={item.id} onConfirm={onConfirm} />
     </li>
   );
 }
@@ -46,7 +67,15 @@ function Subgroup({
   );
 }
 
-function GroupView({ group, filter }: { group: ChangeGroup; filter: ChangesFilter }) {
+function GroupView({
+  group,
+  filter,
+  onConfirm,
+}: {
+  group: ChangeGroup;
+  filter: ChangesFilter;
+  onConfirm?: (id: string) => void;
+}) {
   const showAnswer = (filter === "all" || filter === "answer") && group.answer.length > 0;
   const showCheck = (filter === "all" || filter === "check") && group.check.length > 0;
   const showDone = (filter === "all" || filter === "done") && group.done.length > 0;
@@ -63,6 +92,7 @@ function GroupView({ group, filter }: { group: ChangeGroup; filter: ChangesFilte
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold tracking-wide text-ink uppercase">{sourceLabel(item.source)}</p>
                   <p className="text-sm text-warm-700">{item.text}</p>
+                  <ConfirmButton id={item.id} onConfirm={onConfirm} />
                 </div>
               </li>
             ))}
@@ -70,8 +100,8 @@ function GroupView({ group, filter }: { group: ChangeGroup; filter: ChangesFilte
         ) : null}
         {showCheck ? (
           <Subgroup title="Check these" tone="text-ember" count={group.check.length}>
-            {group.check.map((item) => (
-              <ChangeCard key={item.id} item={item} />
+              {group.check.map((item) => (
+                <ChangeCard key={item.id} item={item} onConfirm={onConfirm} />
             ))}
           </Subgroup>
         ) : null}
@@ -136,13 +166,17 @@ export function ChangesList({
   groups,
   counts,
   filter,
+  onConfirm,
+  emptyMessage = "Run the baseline to see changes and questions.",
 }: {
   groups: ChangeGroup[];
   counts: Record<ChangesFilter, number>;
   filter: ChangesFilter;
+  onConfirm?: (id: string) => void;
+  emptyMessage?: string;
 }) {
   if (counts.all === 0) {
-    return <p className="text-sm text-warm-500">Run the baseline to see changes and questions.</p>;
+    return <p className="text-sm text-warm-500">{emptyMessage}</p>;
   }
   if (counts[filter] === 0) {
     return <p className="text-sm text-warm-500">Nothing in this filter.</p>;
@@ -150,7 +184,7 @@ export function ChangesList({
   return (
     <div className="space-y-3" data-changes-list>
       {groups.map((group) => (
-        <GroupView key={group.section} group={group} filter={filter} />
+        <GroupView key={group.section} group={group} filter={filter} onConfirm={onConfirm} />
       ))}
     </div>
   );

@@ -25,6 +25,20 @@ export type BaselineResult = {
   rejected: string[];
 };
 
+export type ConfirmedReview = { id: string; fingerprint: string };
+
+export type CvReview = {
+  changes: ChangeItem[];
+  questions: QuestionItem[];
+  confirmed: ConfirmedReview[];
+};
+
+export type TailoredVersion = CvReview & {
+  markdown: string;
+  meta: TailorResult | null;
+  reviewed: boolean;
+};
+
 export type TailorResult = {
   markdown: string;
   changes: ChangeItem[];

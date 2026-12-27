@@ -22,7 +22,22 @@ import {
   writeCvToolMemory,
 } from "@/lib/cv-tool/memory";
 import type { ChangesFilter } from "@/lib/cv-tool/change-groups";
-import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
+import { reviewBaseline, reviewFingerprint } from "@/lib/cv-tool/review";
+import type {
+  ChangeItem,
+  ConfirmedReview,
+  CvReview,
+  QuestionItem,
+  TailoredVersion,
+  TailorResult,
+} from "@/lib/cv-tool/types";
+
+type ReviewedVersion = "baseline" | "tailored";
+
+const VERSION_LABEL: Record<ReviewedVersion, string> = {
+  baseline: "CV: Baseline edits",
+  tailored: "CV: Tailored to JD",
+};
 
 type ExportStatus = {
   wired: boolean;
@@ -104,7 +119,6 @@ export function CvToolApp({
   const [exportFormat, setExportFormat] = useState("notion");
   const [busy, setBusy] = useState(false);
   const [memoryReady, setMemoryReady] = useState(false);
-  const [copiedAfter, setCopiedAfter] = useState(false);
   const [keywords, setKeywords] = useState<CvKeyword[]>([]);
   const [highlights, setHighlights] = useState<CvKeyword[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -117,14 +131,21 @@ export function CvToolApp({
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [changesFilter, setChangesFilter] = useState<ChangesFilter>("all");
   const [editedCv, setEditedCv] = useState("");
-  const [afterEditing, setAfterEditing] = useState(false);
+  const [editingVersion, setEditingVersion] = useState<ReviewedVersion | null>(null);
   const [afterDraft, setAfterDraft] = useState("");
+  const [tailored, setTailored] = useState<TailoredVersion | null>(null);
+  const [tailoredOpen, setTailoredOpen] = useState(false);
+  const [baselineReviewed, setBaselineReviewed] = useState(false);
+  const [baselineConfirmed, setBaselineConfirmed] = useState<ConfirmedReview[]>([]);
+  const [copiedVersion, setCopiedVersion] = useState<ReviewedVersion | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const keywordsRowRef = useRef<HTMLDivElement>(null);
   const keywordsDrag = useRef<{ startX: number; startWidth: number; maxWidth: number } | null>(null);
 
   const afterMarkdown = mode === "source" ? "" : after;
-  const afterIsEdit = Boolean(editedCv) && after === editedCv;
+  const reviewedVersion: ReviewedVersion = mode === "tailored" && tailored ? "tailored" : "baseline";
+  const reviewedMarkdown =
+    reviewedVersion === "tailored" && tailored ? tailored.markdown : afterMarkdown;
 
   useLayoutEffect(() => {
     const saved = readCvToolMemory();
@@ -149,6 +170,26 @@ export function CvToolApp({
       setKeywordsWidth(saved.keywordsWidth);
       setChangesFilter(saved.changesFilter);
       setEditedCv(saved.editedCv);
+      setTailored(saved.tailored);
+      setTailoredOpen(Boolean(saved.tailored));
+      setBaselineReviewed(saved.baselineReviewed);
+      setBaselineConfirmed(saved.baselineConfirmed);
+      if (saved.legacyTailored) {
+        // Older memory stored the tailored CV in the single After CV panel.
+        const restored = saved.baseline;
+        setAfter(restored);
+        setTailorMeta(null);
+        setRejected([]);
+        if (restored) {
+          const review = reviewBaseline(restored);
+          setChanges(review.changes);
+          setQuestions(review.questions);
+          setBaselineReviewed(true);
+        } else {
+          setChanges([]);
+          setQuestions([]);
+        }
+      }
     }
     setMemoryReady(true);
   }, []);
@@ -174,6 +215,9 @@ export function CvToolApp({
       keywordsWidth,
       changesFilter,
       editedCv,
+      tailored,
+      baselineReviewed,
+      baselineConfirmed,
     });
   }, [
     memoryReady,
@@ -195,6 +239,9 @@ export function CvToolApp({
     keywordsWidth,
     changesFilter,
     editedCv,
+    tailored,
+    baselineReviewed,
+    baselineConfirmed,
   ]);
 
   useEffect(() => {
@@ -262,6 +309,23 @@ export function CvToolApp({
     setKeywordsWidth(Math.min(clampKeywordsWidth(next), Math.max(keywordsWidth, keywordsMaxWidth())));
   }
 
+  function clearGeneratedVersions() {
+    setEditedCv("");
+    setEditingVersion(null);
+    setAfterDraft("");
+    setBaseline("");
+    setAfter("");
+    setMode("source");
+    setChanges([]);
+    setQuestions([]);
+    setRejected([]);
+    setTailorMeta(null);
+    setTailored(null);
+    setTailoredOpen(false);
+    setBaselineReviewed(false);
+    setBaselineConfirmed([]);
+  }
+
   async function loadFixture(kind: "cv" | "jd") {
     setBusy(true);
     setStatus("");
@@ -274,14 +338,7 @@ export function CvToolApp({
       }
       if (kind === "cv") {
         setSourceCv(data.text);
-        setEditedCv("");
-        setAfterEditing(false);
-        setBaseline("");
-        setAfter("");
-        setMode("source");
-        setChanges([]);
-        setQuestions([]);
-        setTailorMeta(null);
+        clearGeneratedVersions();
         setStatus("Loaded Tim CV from the Project store.");
       } else {
         setJd(data.text);
@@ -318,14 +375,87 @@ export function CvToolApp({
     }
   }
 
+  async function requestReview(
+    version: ReviewedVersion,
+    markdown: string,
+  ): Promise<CvReview & { meta?: TailorResult }> {
+    const res = await fetch("/api/cv-tool/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        version,
+        markdown,
+        baseline,
+        jd,
+        sourceCv,
+        keywords: keywords.map((keyword) => keyword.text),
+        confirmed: version === "tailored" ? tailored?.confirmed || [] : baselineConfirmed,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not check the saved CV.");
+    return data;
+  }
+
+  function remainingStatus(version: ReviewedVersion, review: CvReview) {
+    const count = review.changes.length + review.questions.length;
+    return count
+      ? `Saved ${VERSION_LABEL[version]} and checked it again. ${count} ${count === 1 ? "change remains" : "changes remain"}.`
+      : `Saved ${VERSION_LABEL[version]} and checked it again. No changes remain.`;
+  }
+
+  async function saveAndReview(version: ReviewedVersion, markdown: string) {
+    setBusy(true);
+    setStatus("");
+    try {
+      const review = await requestReview(version, markdown);
+      if (version === "baseline") {
+        setAfter(markdown);
+        setBaseline(markdown);
+        setEditedCv(markdown);
+        setChanges(review.changes);
+        setQuestions(review.questions);
+        setRejected([]);
+        setTailorMeta(null);
+        setBaselineReviewed(true);
+        setBaselineConfirmed(review.confirmed);
+      } else {
+        setTailored({
+          markdown,
+          changes: review.changes,
+          questions: review.questions,
+          confirmed: review.confirmed,
+          meta: review.meta || null,
+          reviewed: true,
+        });
+      }
+      setMode(version);
+      setEditingVersion(null);
+      setAfterDraft("");
+      setStatus(remainingStatus(version, review));
+    } catch (error) {
+      setStatus(
+        `${error instanceof Error ? error.message : "Could not check the saved CV."} Your edit is still open in the editor.`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function runBaseline() {
+    if (editedCv.trim()) {
+      setBeforeOpen(false);
+      setAfterOpen(true);
+      await saveAndReview("baseline", editedCv);
+      return;
+    }
     setBusy(true);
     setStatus("");
     try {
       const res = await fetch("/api/cv-tool/baseline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cv: editedCv.trim() ? editedCv : sourceCv }),
+        body: JSON.stringify({ cv: sourceCv }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -346,14 +476,12 @@ export function CvToolApp({
       setQuestions(data.questions || []);
       setRejected(data.rejected || []);
       setTailorMeta(null);
+      setBaselineReviewed(false);
+      setBaselineConfirmed([]);
       setBeforeOpen(false);
       setAfterOpen(true);
-      setAfterEditing(false);
-      setStatus(
-        editedCv.trim()
-          ? "Baseline ready from your saved After CV edit. This is the source of truth for any later tailor."
-          : "Baseline ready. This is the source of truth for any later tailor.",
-      );
+      setEditingVersion(null);
+      setStatus("Baseline ready. This is the source of truth for any later tailor.");
     } finally {
       setBusy(false);
     }
@@ -382,11 +510,29 @@ export function CvToolApp({
         setStatus(data.error || "Tailor failed.");
         return;
       }
-      setAfter(data.markdown);
+      if (!data.markdown) {
+        setStatus(data.summary || "Tailor did not create a CV.");
+        return;
+      }
+      const carriedQuestions = questions.filter(
+        (question) => !data.questions.some((item) => item.id === question.id),
+      );
+      setTailored({
+        markdown: data.markdown,
+        changes: [
+          ...changes.filter((change) => change.bucket === "check"),
+          ...(data.changes || []),
+        ],
+        questions: [...carriedQuestions, ...(data.questions || [])],
+        confirmed: baselineConfirmed,
+        meta: data,
+        reviewed: false,
+      });
       setMode("tailored");
-      setChanges(data.changes || []);
-      setQuestions(data.questions || []);
-      setTailorMeta(data);
+      setTailoredOpen(true);
+      setAfterOpen(false);
+      setBeforeOpen(false);
+      setEditingVersion(null);
       setStatus(data.summary);
     } finally {
       setBusy(false);
@@ -394,7 +540,7 @@ export function CvToolApp({
   }
 
   async function runExport() {
-    const markdown = afterMarkdown || baseline;
+    const markdown = reviewedMarkdown || baseline;
     if (!markdown) {
       setStatus("Run the baseline before exporting.");
       return;
@@ -408,7 +554,7 @@ export function CvToolApp({
         body: JSON.stringify({
           format: exportFormat,
           markdown,
-          title: "CV baseline",
+          title: reviewedVersion === "tailored" ? "CV tailored to JD" : "CV baseline",
         }),
       });
       if (exportFormat === "markdown" || exportFormat === "pdf") {
@@ -421,7 +567,8 @@ export function CvToolApp({
         const href = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = href;
-        link.download = exportFormat === "pdf" ? "cv-baseline.pdf" : "cv-baseline.md";
+        const fileName = reviewedVersion === "tailored" ? "cv-tailored" : "cv-baseline";
+        link.download = exportFormat === "pdf" ? `${fileName}.pdf` : `${fileName}.md`;
         link.click();
         URL.revokeObjectURL(href);
         setStatus(
@@ -438,14 +585,24 @@ export function CvToolApp({
     }
   }
 
-  function applyKeywordMarks(nextKeywords: CvKeyword[], removed: string[] = []) {
-    setAfter((current) => {
-      if (!current) return current;
+  function applyKeywordMarks(
+    nextKeywords: CvKeyword[],
+    removed: string[] = [],
+    preserveSaved = false,
+  ) {
+    const mark = (current: string) => {
       const cleared = removed.length ? unboldKeywordsInMarkdown(current, removed) : current;
       return boldKeywordsInMarkdown(
         cleared,
         nextKeywords.map((keyword) => keyword.text),
       );
+    };
+    if (!(preserveSaved && baselineReviewed)) {
+      setAfter((current) => (current ? mark(current) : current));
+    }
+    setTailored((current) => {
+      if (!current || (preserveSaved && current.reviewed)) return current;
+      return { ...current, markdown: mark(current.markdown) };
     });
   }
 
@@ -465,7 +622,7 @@ export function CvToolApp({
     setKeywords(nextKeywords);
     setDismissed(Array.isArray(data.dismissed) ? data.dismissed : []);
     setHighlights(nextKeywords.filter((keyword) => keyword.source === "highlight"));
-    applyKeywordMarks(nextKeywords);
+    applyKeywordMarks(nextKeywords, [], true);
     if (data.ambiguous && data.message) setStatus(data.message);
   }
 
@@ -521,52 +678,95 @@ export function CvToolApp({
     await setKeywordPriority(text, null);
   }
 
-  function startAfterEdit() {
-    setAfterDraft(afterMarkdown);
-    setAfterEditing(true);
-    setAfterOpen(true);
+  function selectVersion(version: ReviewedVersion) {
+    if (version === "tailored" && !tailored) return;
+    if (version === "baseline" && !afterMarkdown) return;
+    setMode(version);
+  }
+
+  function startVersionEdit(version: ReviewedVersion) {
+    if (editingVersion && editingVersion !== version) {
+      setStatus(`Save or cancel your edit to ${VERSION_LABEL[editingVersion]} first.`);
+      return;
+    }
+    setAfterDraft(version === "tailored" ? tailored?.markdown || "" : afterMarkdown);
+    setEditingVersion(version);
+    setMode(version);
+    if (version === "tailored") setTailoredOpen(true);
+    else setAfterOpen(true);
   }
 
   function cancelAfterEdit() {
-    setAfterEditing(false);
+    setEditingVersion(null);
     setAfterDraft("");
   }
 
   function saveAfterEdit() {
     const next = afterDraft.replace(/\r/g, "");
-    if (!next.trim()) return;
-    setAfter(next);
-    setEditedCv(next);
-    if (mode === "source") setMode("baseline");
-    setAfterEditing(false);
-    setAfterDraft("");
-    setStatus("Saved your After CV edit. The next baseline run starts from this edited copy.");
+    if (!next.trim() || !editingVersion || busy) return;
+    void saveAndReview(editingVersion, next);
+  }
+
+  function confirmReviewItem(id: string) {
+    const version = reviewedVersion;
+    const markdown = reviewedMarkdown;
+    const list =
+      version === "tailored" && tailored
+        ? { changes: tailored.changes, questions: tailored.questions, confirmed: tailored.confirmed }
+        : { changes, questions, confirmed: baselineConfirmed };
+    const item =
+      list.changes.find((change) => change.id === id) ||
+      list.questions.find((question) => question.id === id);
+    if (!item) return;
+    const confirmed = [
+      ...list.confirmed.filter((entry) => entry.id !== id),
+      { id, fingerprint: reviewFingerprint(markdown, item) },
+    ];
+    const nextChanges = list.changes.filter((change) => change.id !== id);
+    const nextQuestions = list.questions.filter((question) => question.id !== id);
+    if (version === "tailored") {
+      setTailored((current) =>
+        current
+          ? { ...current, changes: nextChanges, questions: nextQuestions, confirmed }
+          : current,
+      );
+    } else {
+      setChanges(nextChanges);
+      setQuestions(nextQuestions);
+      setBaselineConfirmed(confirmed);
+    }
+    const count = nextChanges.filter((change) => change.bucket !== "done").length + nextQuestions.length;
+    setStatus(
+      count
+        ? `Marked as reviewed in ${VERSION_LABEL[version]}. ${count} ${count === 1 ? "change remains" : "changes remain"}.`
+        : `Marked as reviewed in ${VERSION_LABEL[version]}. No changes remain.`,
+    );
   }
 
   function forgetAfterEdit() {
     setEditedCv("");
-    setStatus("The next baseline run starts from the Before CV.");
+    setStatus("The next baseline run starts from CV: Original.");
   }
 
-  async function copyAfterCv() {
-    const text = afterMarkdown;
+  async function copyVersion(version: ReviewedVersion) {
+    const text = version === "tailored" ? tailored?.markdown || "" : afterMarkdown;
     if (!text) {
-      setStatus("Run the baseline before copying the after CV.");
+      setStatus(`There is no ${VERSION_LABEL[version]} to copy yet.`);
       return;
     }
     try {
       await navigator.clipboard.writeText(text);
-      setCopiedAfter(true);
-      setStatus("Copied the after CV.");
+      setCopiedVersion(version);
+      setStatus(`Copied ${VERSION_LABEL[version]}.`);
       if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
-      copiedTimer.current = window.setTimeout(() => setCopiedAfter(false), 1600);
+      copiedTimer.current = window.setTimeout(() => setCopiedVersion(null), 1600);
     } catch {
-      setStatus("The browser blocked copying the after CV.");
+      setStatus(`The browser blocked copying ${VERSION_LABEL[version]}.`);
     }
   }
 
   function printAfter() {
-    const markdown = afterMarkdown || baseline;
+    const markdown = reviewedMarkdown || baseline;
     if (!markdown) {
       setStatus("Run the baseline before printing.");
       return;
@@ -589,7 +789,16 @@ export function CvToolApp({
     win.print();
   }
 
-  const changeGroups = useChangeGroups(after || baseline, changes, questions);
+  const showingTailored = reviewedVersion === "tailored" && tailored !== null;
+  const shownChanges = showingTailored && tailored ? tailored.changes : changes;
+  const shownQuestions = showingTailored && tailored ? tailored.questions : questions;
+  const shownTailorMeta = showingTailored && tailored ? tailored.meta : tailorMeta;
+  const shownReviewed = showingTailored && tailored ? tailored.reviewed : baselineReviewed;
+  const changeGroups = useChangeGroups(
+    showingTailored && tailored ? tailored.markdown : after || baseline,
+    shownChanges,
+    shownQuestions,
+  );
 
   return (
     <div className="labs-shell min-h-screen">
@@ -627,7 +836,7 @@ export function CvToolApp({
               type="button"
               className="h-9 rounded-[4px] bg-ember px-3 text-sm font-semibold text-paper"
               onClick={runBaseline}
-              disabled={busy}
+              disabled={busy || editingVersion !== null}
             >
               Run baseline
             </button>
@@ -635,7 +844,7 @@ export function CvToolApp({
               type="button"
               className="h-9 rounded-[4px] bg-ink px-3 text-sm font-semibold text-paper disabled:opacity-50"
               onClick={runTailor}
-              disabled={busy || !baseline}
+              disabled={busy || !baseline || editingVersion !== null}
             >
               Tailor from baseline
             </button>
@@ -850,8 +1059,8 @@ export function CvToolApp({
         <div className="flex min-h-0 min-w-0 flex-col gap-3">
         <section className={`${paneClass} ${beforeOpen ? "min-h-0 flex-1" : "shrink-0"}`}>
           <div className="flex items-center gap-1.5 border-b border-paper-200 px-3 py-2">
-            <PaneToggle open={beforeOpen} label="Before CV" onToggle={() => setBeforeOpen((open) => !open)} />
-            <p className="eyebrow text-warm-500">Before CV</p>
+            <PaneToggle open={beforeOpen} label="CV: Original" onToggle={() => setBeforeOpen((open) => !open)} />
+            <p className="eyebrow normal-case tracking-normal text-warm-500">CV: Original</p>
           </div>
           {beforeOpen ? (
             <>
@@ -865,11 +1074,7 @@ export function CvToolApp({
                     const file = event.target.files?.[0];
                     if (!file) return;
                     setSourceCv(await file.text());
-                    setEditedCv("");
-                    setAfterEditing(false);
-                    setBaseline("");
-                    setAfter("");
-                    setMode("source");
+                    clearGeneratedVersions();
                     setBeforeOpen(true);
                   }}
                 />
@@ -884,106 +1089,131 @@ export function CvToolApp({
           ) : null}
         </section>
 
-        <section className={`${paneClass} ${afterOpen ? "min-h-0 flex-1" : "shrink-0"}`} data-panel="after-cv">
-          <div className="border-b border-paper-200 px-3 py-2">
-            <div className="flex items-center gap-1.5">
-              <PaneToggle open={afterOpen} label="After CV" onToggle={() => setAfterOpen((open) => !open)} />
-              <p className="eyebrow text-warm-500">
-                After CV{" "}
-                {afterIsEdit
-                  ? "· your edit"
-                  : mode === "tailored"
-                    ? "· tailored"
-                    : mode === "baseline"
-                      ? "· baseline"
-                      : ""}
-              </p>
-              <button
-                type="button"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal disabled:opacity-40"
-                onClick={copyAfterCv}
-                disabled={!afterMarkdown}
-                aria-label={copiedAfter ? "Copied after CV" : "Copy after CV"}
-                title={copiedAfter ? "Copied" : "Copy after CV"}
-              >
-                <CopyIcon />
-              </button>
-              <button
-                type="button"
-                className={`inline-flex h-6 w-6 items-center justify-center rounded-[4px] hover:bg-white hover:text-charcoal disabled:opacity-40 ${
-                  afterEditing ? "bg-white text-ember" : "text-warm-500"
-                }`}
-                onClick={startAfterEdit}
-                disabled={!afterMarkdown || afterEditing}
-                aria-label="Edit after CV"
-                aria-pressed={afterEditing}
-                title="Edit after CV"
-              >
-                <EditIcon />
-              </button>
-              {copiedAfter ? (
-                <span className="text-xs font-semibold text-ember" role="status">
-                  Copied
-                </span>
-              ) : null}
-              {afterEditing ? (
-                <div className="ml-auto flex items-center gap-1.5">
+        {(["baseline", "tailored"] as const).map((version) => {
+          const label = VERSION_LABEL[version];
+          const markdown = version === "tailored" ? tailored?.markdown || "" : afterMarkdown;
+          const open = version === "tailored" ? tailoredOpen : afterOpen;
+          const editing = editingVersion === version;
+          const copied = copiedVersion === version;
+          const selected = Boolean(markdown) && reviewedVersion === version;
+          return (
+            <section
+              key={version}
+              className={`${paneClass} ${open ? "min-h-0 flex-1" : "shrink-0"} ${selected ? "ring-1 ring-warm-500" : ""}`}
+              data-panel={version === "tailored" ? "tailored-cv" : "after-cv"}
+              data-reviewing={selected ? "true" : "false"}
+              onClick={() => selectVersion(version)}
+            >
+              <div className="border-b border-paper-200 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <PaneToggle
+                    open={open}
+                    label={label}
+                    onToggle={() => {
+                      if (version === "tailored") setTailoredOpen((value) => !value);
+                      else setAfterOpen((value) => !value);
+                    }}
+                  />
+                  <p className="eyebrow normal-case tracking-normal text-warm-500">{label}</p>
                   <button
                     type="button"
-                    className="h-7 rounded-[4px] border border-charcoal px-2.5 text-xs font-semibold text-charcoal"
-                    onClick={cancelAfterEdit}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal disabled:opacity-40"
+                    onClick={() => void copyVersion(version)}
+                    disabled={!markdown}
+                    aria-label={copied ? `Copied ${label}` : `Copy ${label}`}
+                    title={copied ? "Copied" : `Copy ${label}`}
                   >
-                    Cancel
+                    <CopyIcon />
                   </button>
                   <button
                     type="button"
-                    className="h-7 rounded-[4px] bg-ember px-2.5 text-xs font-semibold text-paper disabled:opacity-50"
-                    onClick={saveAfterEdit}
-                    disabled={!afterDraft.trim()}
+                    className={`inline-flex h-6 w-6 items-center justify-center rounded-[4px] hover:bg-white hover:text-charcoal disabled:opacity-40 ${
+                      editing ? "bg-white text-ember" : "text-warm-500"
+                    }`}
+                    onClick={() => startVersionEdit(version)}
+                    disabled={!markdown || editing || busy}
+                    aria-label={`Edit ${label}`}
+                    aria-pressed={editing}
+                    title={`Edit ${label}`}
                   >
-                    Save
+                    <EditIcon />
                   </button>
+                  {copied ? (
+                    <span className="text-xs font-semibold text-ember" role="status">
+                      Copied
+                    </span>
+                  ) : null}
+                  {editing ? (
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        className="h-7 rounded-[4px] border border-charcoal px-2.5 text-xs font-semibold text-charcoal disabled:opacity-50"
+                        onClick={cancelAfterEdit}
+                        disabled={busy}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="h-7 rounded-[4px] bg-ember px-2.5 text-xs font-semibold text-paper disabled:opacity-50"
+                        onClick={saveAfterEdit}
+                        disabled={!afterDraft.trim() || busy}
+                      >
+                        Save
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-            {afterMarkdown || editedCv ? (
-              <p className="mt-1 text-xs text-warm-700" data-baseline-input={editedCv ? "edited" : "before"}>
-                Next baseline runs from{" "}
-                <span className="font-semibold text-charcoal">
-                  {editedCv ? "your saved After CV edit" : "the Before CV"}
-                </span>
-                {editedCv ? (
-                  <>
-                    {" · "}
-                    <button type="button" className="underline hover:text-ember" onClick={forgetAfterEdit}>
-                      Use the Before CV instead
-                    </button>
-                  </>
+                {version === "baseline" && (afterMarkdown || editedCv) ? (
+                  <p className="mt-1 text-xs text-warm-700" data-baseline-input={editedCv ? "edited" : "before"}>
+                    Next baseline runs from{" "}
+                    <span className="font-semibold text-charcoal">
+                      {editedCv ? "your saved CV: Baseline edits" : "CV: Original"}
+                    </span>
+                    {editedCv ? (
+                      <>
+                        {" · "}
+                        <button type="button" className="underline hover:text-ember" onClick={forgetAfterEdit}>
+                          Use CV: Original instead
+                        </button>
+                      </>
+                    ) : null}
+                  </p>
                 ) : null}
-              </p>
-            ) : null}
-          </div>
-          {afterOpen ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              {afterEditing ? (
-                <textarea
-                  className="min-h-[12rem] flex-1 resize-none bg-white/60 p-3 font-mono text-[14.5px] leading-relaxed text-charcoal outline-none"
-                  value={afterDraft}
-                  onChange={(event) => setAfterDraft(event.target.value)}
-                  aria-label="Edit after CV Markdown"
-                  spellCheck
-                  autoFocus
-                />
-              ) : afterMarkdown ? (
-                <div className="min-h-0 flex-1 overflow-auto p-3" aria-label="After CV">
-                  <CvMarkdown markdown={afterMarkdown} />
+                {version === "tailored" && tailored ? (
+                  <p className="mt-1 text-xs text-warm-700">
+                    Starts from CV: Baseline edits.
+                  </p>
+                ) : null}
+              </div>
+              {open ? (
+                <div className="flex min-h-0 flex-1 flex-col">
+                  {editing ? (
+                    <textarea
+                      className="min-h-[12rem] flex-1 resize-none bg-white/60 p-3 font-mono text-[14.5px] leading-relaxed text-charcoal outline-none"
+                      value={afterDraft}
+                      onChange={(event) => setAfterDraft(event.target.value)}
+                      aria-label={`Edit ${label} Markdown`}
+                      spellCheck
+                      autoFocus
+                      readOnly={busy}
+                    />
+                  ) : markdown ? (
+                    <div className="min-h-0 flex-1 overflow-auto p-3" aria-label={label}>
+                      <CvMarkdown markdown={markdown} />
+                    </div>
+                  ) : (
+                    <p className="p-3 text-sm text-warm-500">
+                      {version === "tailored"
+                        ? "Tailor from baseline to create this version."
+                        : "Run the baseline to create this version."}
+                    </p>
+                  )}
                 </div>
-              ) : (
-                <p className="p-3 text-sm text-warm-500">Run the baseline to see the after CV.</p>
-              )}
-            </div>
-          ) : null}
-        </section>
+              ) : null}
+            </section>
+          );
+        })}
         </div>
         </div>
 
@@ -1035,22 +1265,54 @@ export function CvToolApp({
         >
           <div className="space-y-2 border-b border-paper-200 px-3 py-2">
             <p className="eyebrow text-warm-500">Changes</p>
+            <div role="group" aria-label="CV version under review" className="grid grid-cols-2 gap-1" data-changes-version={reviewedVersion}>
+              {(["baseline", "tailored"] as const).map((version) => (
+                <button
+                  key={version}
+                  type="button"
+                  aria-pressed={reviewedVersion === version}
+                  disabled={version === "tailored" ? !tailored : !afterMarkdown}
+                  onClick={() => {
+                    selectVersion(version);
+                    if (version === "tailored") setTailoredOpen(true);
+                    else setAfterOpen(true);
+                  }}
+                  className={`rounded-[4px] border px-2 py-1 text-xs font-semibold disabled:opacity-40 ${
+                    reviewedVersion === version
+                      ? "border-charcoal bg-white text-charcoal"
+                      : "border-paper-200 text-warm-700 hover:bg-white"
+                  }`}
+                >
+                  {VERSION_LABEL[version]}
+                </button>
+              ))}
+            </div>
             <ChangesFilterControl filter={changesFilter} counts={changeGroups.counts} onFilter={setChangesFilter} />
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
-            {tailorMeta ? (
+            {shownTailorMeta ? (
               <div className="border border-paper-200 bg-white/70 p-2 text-sm">
                 <p className="font-semibold text-charcoal">
-                  Score {tailorMeta.score.toFixed(1)} / 5
+                  Score {shownTailorMeta.score.toFixed(1)} / 5
                 </p>
-                <p className="mt-1 text-xs text-warm-700">{tailorMeta.scoreNote}</p>
+                <p className="mt-1 text-xs text-warm-700">{shownTailorMeta.scoreNote}</p>
                 <p className="mt-1 text-xs text-warm-700">
-                  Fact check ({tailorMeta.factCheck.verdict}): {tailorMeta.factCheck.notes}
+                  Fact check ({shownTailorMeta.factCheck.verdict}): {shownTailorMeta.factCheck.notes}
                 </p>
               </div>
             ) : null}
-            <ChangesList groups={changeGroups.groups} counts={changeGroups.counts} filter={changesFilter} />
-            {changesFilter === "all" && rejected.length ? (
+            <ChangesList
+              groups={changeGroups.groups}
+              counts={changeGroups.counts}
+              filter={changesFilter}
+              onConfirm={confirmReviewItem}
+              emptyMessage={
+                shownReviewed
+                  ? `No changes remain in ${VERSION_LABEL[reviewedVersion]}.`
+                  : "Run the baseline to see changes and questions."
+              }
+            />
+            {changesFilter === "all" && !showingTailored && rejected.length ? (
               <div>
                 <p className="text-sm font-semibold text-charcoal">Not added</p>
                 <ul className="mt-2 list-disc pl-4 text-xs text-warm-700">
@@ -1060,21 +1322,21 @@ export function CvToolApp({
                 </ul>
               </div>
             ) : null}
-            {changesFilter === "all" && tailorMeta?.strengths.length ? (
+            {changesFilter === "all" && shownTailorMeta?.strengths.length ? (
               <div>
                 <p className="text-sm font-semibold text-charcoal">Strengths</p>
                 <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">
-                  {tailorMeta.strengths.map((item) => (
+                  {shownTailorMeta.strengths.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                 </ul>
               </div>
             ) : null}
-            {changesFilter === "all" && tailorMeta?.gaps.length ? (
+            {changesFilter === "all" && shownTailorMeta?.gaps.length ? (
               <div>
                 <p className="text-sm font-semibold text-charcoal">Gaps</p>
                 <ul className="mt-1 list-disc pl-4 text-xs text-warm-700">
-                  {tailorMeta.gaps.map((item) => (
+                  {shownTailorMeta.gaps.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                 </ul>

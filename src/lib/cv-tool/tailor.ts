@@ -25,7 +25,7 @@ const SEEDS = [
   "hiring",
 ];
 
-function phrases(jd: string): string[] {
+export function phrases(jd: string): string[] {
   const found = new Set<string>();
   const lower = jd.toLowerCase();
   for (const seed of SEEDS) {

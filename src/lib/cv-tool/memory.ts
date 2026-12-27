@@ -1,6 +1,12 @@
 import { isChangesFilter, type ChangesFilter } from "@/lib/cv-tool/change-groups";
 import type { CvKeyword } from "@/lib/cv-tool/keywords";
-import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
+import type {
+  ChangeItem,
+  ConfirmedReview,
+  QuestionItem,
+  TailoredVersion,
+  TailorResult,
+} from "@/lib/cv-tool/types";
 
 export const CV_TOOL_MEMORY_KEY = "labs.cv-tool.memory.v1";
 
@@ -31,6 +37,10 @@ export type CvToolMemory = {
   keywordsWidth: number;
   changesFilter: ChangesFilter;
   editedCv: string;
+  tailored: TailoredVersion | null;
+  baselineReviewed: boolean;
+  baselineConfirmed: ConfirmedReview[];
+  legacyTailored?: boolean;
 };
 
 function isMode(value: unknown): value is CvToolMemory["mode"] {
@@ -66,6 +76,29 @@ export function readCvToolMemory(): CvToolMemory | null {
           : KEYWORDS_WIDTH_DEFAULT,
       changesFilter: isChangesFilter(parsed.changesFilter) ? parsed.changesFilter : "all",
       editedCv: typeof parsed.editedCv === "string" ? parsed.editedCv : "",
+      tailored:
+        parsed.tailored && typeof parsed.tailored === "object" && typeof parsed.tailored.markdown === "string"
+          ? {
+              markdown: parsed.tailored.markdown,
+              changes: Array.isArray(parsed.tailored.changes) ? parsed.tailored.changes : [],
+              questions: Array.isArray(parsed.tailored.questions) ? parsed.tailored.questions : [],
+              confirmed: Array.isArray(parsed.tailored.confirmed) ? parsed.tailored.confirmed : [],
+              meta: parsed.tailored.meta ?? null,
+              reviewed: Boolean(parsed.tailored.reviewed),
+            }
+          : parsed.mode === "tailored" && typeof parsed.after === "string" && parsed.after
+            ? {
+                markdown: parsed.after,
+                changes: Array.isArray(parsed.changes) ? parsed.changes : [],
+                questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+                confirmed: [],
+                meta: parsed.tailorMeta ?? null,
+                reviewed: false,
+              }
+            : null,
+      baselineReviewed: parsed.baselineReviewed === true,
+      baselineConfirmed: Array.isArray(parsed.baselineConfirmed) ? parsed.baselineConfirmed : [],
+      legacyTailored: parsed.tailored === undefined && parsed.mode === "tailored",
     };
   } catch {
     return null;
