@@ -47,6 +47,15 @@ export function KeywordPill({
   );
 }
 
+// The × stays glued to the last word so a wrapping pill never leaves it alone on a line.
+function leadingWords(text: string) {
+  return text.slice(0, text.search(/\S+\s*$/));
+}
+
+function lastWord(text: string) {
+  return text.slice(text.search(/\S+\s*$/));
+}
+
 export function JdKeywordText({
   text,
   keywords,
@@ -67,18 +76,21 @@ export function JdKeywordText({
             data-keyword-priority={part.priority}
             data-keyword-text={part.text}
           >
-            {part.text}
-            <button
-              type="button"
-              className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full align-[-2px] text-xs leading-none font-semibold text-charcoal/70 select-none hover:bg-charcoal/15 hover:text-charcoal"
-              aria-label={`Delete keyword ${part.text}`}
-              title={`Delete keyword ${part.text}`}
-              data-keyword-remove
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onRemove(part.text)}
-            >
-              ×
-            </button>
+            {leadingWords(part.text)}
+            <span className="whitespace-nowrap">
+              {lastWord(part.text)}
+              <button
+                type="button"
+                className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full align-[-2px] text-xs leading-none font-semibold text-charcoal/70 select-none hover:bg-charcoal/15 hover:text-charcoal"
+                aria-label={`Delete keyword ${part.text}`}
+                title={`Delete keyword ${part.text}`}
+                data-keyword-remove
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onRemove(part.text)}
+              >
+                ×
+              </button>
+            </span>
           </mark>
         ) : part.priority ? (
           <mark
