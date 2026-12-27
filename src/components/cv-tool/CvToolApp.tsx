@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { JdReview } from "@/components/cv-tool/JdReview";
 import { PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import {
@@ -12,7 +12,14 @@ import {
   type KeywordPriority,
 } from "@/lib/cv-tool/keywords";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
-import { readCvToolMemory, writeCvToolMemory } from "@/lib/cv-tool/memory";
+import {
+  clampKeywordsWidth,
+  KEYWORDS_WIDTH_DEFAULT,
+  KEYWORDS_WIDTH_MAX,
+  KEYWORDS_WIDTH_MIN,
+  readCvToolMemory,
+  writeCvToolMemory,
+} from "@/lib/cv-tool/memory";
 import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types";
 
 type ExportStatus = {
@@ -93,7 +100,12 @@ export function CvToolApp({
   const [beforeOpen, setBeforeOpen] = useState(true);
   const [afterOpen, setAfterOpen] = useState(true);
   const [changesOpen, setChangesOpen] = useState(true);
+  const [keywordsOpen, setKeywordsOpen] = useState(true);
+  const [keywordsWidth, setKeywordsWidth] = useState(KEYWORDS_WIDTH_DEFAULT);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
   const copiedTimer = useRef<number | null>(null);
+  const keywordsRowRef = useRef<HTMLDivElement>(null);
+  const keywordsDrag = useRef<{ startX: number; startWidth: number; maxWidth: number } | null>(null);
 
   const afterMarkdown = mode === "source" ? "" : after;
 
@@ -116,6 +128,8 @@ export function CvToolApp({
       setDismissed(saved.dismissed);
       setBeforeOpen(!saved.sourceCv.trim());
       setAfterOpen(true);
+      setKeywordsOpen(saved.keywordsOpen);
+      setKeywordsWidth(saved.keywordsWidth);
     }
     setMemoryReady(true);
   }, []);
@@ -137,6 +151,8 @@ export function CvToolApp({
       keywords,
       highlights,
       dismissed,
+      keywordsOpen,
+      keywordsWidth,
     });
   }, [
     memoryReady,
@@ -154,6 +170,8 @@ export function CvToolApp({
     keywords,
     highlights,
     dismissed,
+    keywordsOpen,
+    keywordsWidth,
   ]);
 
   useEffect(() => {
@@ -171,6 +189,51 @@ export function CvToolApp({
 
   const paneClass =
     "flex min-h-0 flex-col border border-paper-200 bg-paper-soft/80";
+
+  const shownKeywordsWidth = dragWidth ?? keywordsWidth;
+
+  function keywordsMaxWidth() {
+    const row = keywordsRowRef.current?.clientWidth ?? 0;
+    // Leave room for the drawer strip, the handle, and a readable job description.
+    return Math.max(KEYWORDS_WIDTH_MIN, Math.min(KEYWORDS_WIDTH_MAX, row - 28 - 6 - 240));
+  }
+
+  function startKeywordsResize(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    keywordsDrag.current = { startX: event.clientX, startWidth: keywordsWidth, maxWidth: keywordsMaxWidth() };
+    setDragWidth(keywordsWidth);
+  }
+
+  function moveKeywordsResize(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = keywordsDrag.current;
+    if (!drag) return;
+    const next = clampKeywordsWidth(drag.startWidth + event.clientX - drag.startX);
+    setDragWidth(Math.min(next, drag.maxWidth));
+  }
+
+  function endKeywordsResize(event: React.PointerEvent<HTMLDivElement>) {
+    if (!keywordsDrag.current) return;
+    keywordsDrag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (dragWidth !== null) setKeywordsWidth(dragWidth);
+    setDragWidth(null);
+  }
+
+  function nudgeKeywordsWidth(event: React.KeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? 48 : 16;
+    let next: number | null = null;
+    if (event.key === "ArrowLeft") next = keywordsWidth - step;
+    if (event.key === "ArrowRight") next = keywordsWidth + step;
+    if (event.key === "Home") next = KEYWORDS_WIDTH_MIN;
+    if (event.key === "End") next = keywordsMaxWidth();
+    if (next === null) return;
+    event.preventDefault();
+    setKeywordsWidth(Math.min(clampKeywordsWidth(next), keywordsMaxWidth()));
+  }
 
   async function loadFixture(kind: "cv" | "jd") {
     setBusy(true);
@@ -575,8 +638,23 @@ export function CvToolApp({
               </button>
             </div>
           </div>
-          <div className="grid min-h-0 flex-1 md:grid-cols-[16rem_minmax(0,1fr)]" data-side-rail="review">
-            <aside className="min-h-0 overflow-auto border-b border-paper-200 p-3 md:border-r md:border-b-0">
+          <div
+            ref={keywordsRowRef}
+            className="flex min-h-0 flex-1 flex-col md:flex-row"
+            data-side-rail="review"
+            data-keywords-open={keywordsOpen}
+            style={{ "--kw-width": `${shownKeywordsWidth}px` } as CSSProperties}
+          >
+            <aside
+              aria-label="Keywords"
+              aria-hidden={!keywordsOpen}
+              inert={!keywordsOpen}
+              data-keywords-panel
+              className={`min-h-0 shrink-0 overflow-hidden border-b border-paper-200 md:border-b-0 ${
+                keywordsOpen ? "md:w-(--kw-width)" : "pointer-events-none opacity-0 max-md:hidden md:w-0"
+              } ${dragWidth === null ? "md:transition-[width,opacity] md:duration-200 md:ease-out" : ""}`}
+            >
+              <div className="h-full overflow-auto p-3 md:w-(--kw-width)">
               <p className="eyebrow text-warm-500">Keywords</p>
               <p className="mt-3">
                 <PriorityTitle priority={1} />
@@ -642,8 +720,50 @@ export function CvToolApp({
                     ))}
                 </ul>
               )}
+              </div>
             </aside>
-            <div className="flex min-h-0 min-w-0 flex-col">
+            {keywordsOpen ? (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize Keywords"
+                aria-valuemin={KEYWORDS_WIDTH_MIN}
+                aria-valuemax={KEYWORDS_WIDTH_MAX}
+                aria-valuenow={shownKeywordsWidth}
+                tabIndex={0}
+                title="Drag to resize Keywords"
+                data-keywords-resize
+                className={`hidden w-1.5 shrink-0 cursor-col-resize touch-none outline-none transition-colors hover:bg-ember/40 focus-visible:bg-ember/40 md:block ${
+                  dragWidth === null ? "bg-paper-200" : "bg-ember/60"
+                }`}
+                onPointerDown={startKeywordsResize}
+                onPointerMove={moveKeywordsResize}
+                onPointerUp={endKeywordsResize}
+                onPointerCancel={endKeywordsResize}
+                onKeyDown={nudgeKeywordsWidth}
+              />
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setKeywordsOpen((open) => !open)}
+              className={`hidden w-7 shrink-0 flex-col items-center justify-center gap-2 border-r border-paper-200 text-warm-600 transition-colors hover:bg-ember/10 hover:text-ember md:flex ${
+                keywordsOpen ? "bg-paper-100/90" : "bg-paper-soft/95"
+              }`}
+              title={keywordsOpen ? "Hide Keywords drawer" : "Show Keywords drawer"}
+              aria-label={keywordsOpen ? "Hide Keywords drawer" : "Show Keywords drawer"}
+              aria-expanded={keywordsOpen}
+            >
+              <span className="text-xs font-semibold" aria-hidden>
+                {keywordsOpen ? "‹" : "›"}
+              </span>
+              <span
+                className="text-[10px] font-semibold tracking-wider2 uppercase"
+                style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+              >
+                {keywordsOpen ? "Hide" : "Keywords"}
+              </span>
+            </button>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex items-center justify-between border-b border-paper-200 px-3 py-1">
                 <button
                   type="button"

@@ -3,6 +3,14 @@ import type { ChangeItem, QuestionItem, TailorResult } from "@/lib/cv-tool/types
 
 export const CV_TOOL_MEMORY_KEY = "labs.cv-tool.memory.v1";
 
+export const KEYWORDS_WIDTH_MIN = 176;
+export const KEYWORDS_WIDTH_MAX = 448;
+export const KEYWORDS_WIDTH_DEFAULT = 256;
+
+export function clampKeywordsWidth(width: number) {
+  return Math.round(Math.min(KEYWORDS_WIDTH_MAX, Math.max(KEYWORDS_WIDTH_MIN, width)));
+}
+
 export type CvToolMemory = {
   jdUrl: string;
   jd: string;
@@ -18,6 +26,8 @@ export type CvToolMemory = {
   keywords: CvKeyword[];
   highlights: CvKeyword[];
   dismissed: string[];
+  keywordsOpen: boolean;
+  keywordsWidth: number;
 };
 
 function isMode(value: unknown): value is CvToolMemory["mode"] {
@@ -46,6 +56,11 @@ export function readCvToolMemory(): CvToolMemory | null {
       keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
       highlights: Array.isArray(parsed.highlights) ? parsed.highlights : [],
       dismissed: Array.isArray(parsed.dismissed) ? parsed.dismissed : [],
+      keywordsOpen: typeof parsed.keywordsOpen === "boolean" ? parsed.keywordsOpen : true,
+      keywordsWidth:
+        typeof parsed.keywordsWidth === "number" && Number.isFinite(parsed.keywordsWidth)
+          ? clampKeywordsWidth(parsed.keywordsWidth)
+          : KEYWORDS_WIDTH_DEFAULT,
     };
   } catch {
     return null;
