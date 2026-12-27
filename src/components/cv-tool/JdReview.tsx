@@ -104,7 +104,7 @@ export function JdReview({
     if (!text || text.length > 80 || !selection || selection.rangeCount === 0) {
       const target = event.target;
       const mark =
-        target instanceof Element ? target.closest("mark[data-keyword-priority]") : null;
+        target instanceof Element ? target.closest("[data-keyword-priority][data-keyword-text]") : null;
       if (mark && event.currentTarget.contains(mark)) {
         const phrase = (mark.getAttribute("data-keyword-text") || mark.textContent || "").replace(/\s+/g, " ").trim();
         const keyword = keywords.find((item) => keywordKey(item.text) === keywordKey(phrase));
@@ -148,21 +148,21 @@ export function JdReview({
           }
           if (block.kind === "h3") {
             return (
-              <h3 key={index} className="pt-1 text-sm font-bold uppercase tracking-wide text-ember">
+              <h3 key={index} className="pt-1 text-[16px] font-bold uppercase tracking-wide text-ember">
                 <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
               </h3>
             );
           }
           if (block.kind === "li") {
             return (
-              <p key={index} className="pl-4 font-reading text-[13px] leading-relaxed text-warm-700">
+              <p key={index} className="pl-4 font-reading text-[15px] leading-relaxed text-warm-700">
                 <span className="mr-2">•</span>
                 <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
               </p>
             );
           }
           return (
-            <p key={index} className="font-reading text-[13px] leading-relaxed text-warm-700">
+            <p key={index} className="font-reading text-[15px] leading-relaxed text-warm-700">
               <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
             </p>
           );
