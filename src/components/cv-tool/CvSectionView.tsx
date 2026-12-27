@@ -15,7 +15,6 @@ export function CvSectionView({
   onDraft,
   onSave,
   onCancel,
-  onDismiss,
 }: {
   markdown: string;
   label: string;
@@ -27,7 +26,6 @@ export function CvSectionView({
   onDraft: (draft: string) => void;
   onSave: () => void;
   onCancel: () => void;
-  onDismiss: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const highlighted = useRef<HTMLDivElement>(null);
@@ -102,26 +100,15 @@ export function CvSectionView({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                className="h-7 rounded-[4px] border border-charcoal bg-white px-2.5 text-xs font-semibold text-charcoal hover:bg-paper-soft disabled:opacity-50"
-                onClick={onEdit}
-                disabled={busy}
-                aria-label={`Edit section ${focus.section}`}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-warm-700 hover:bg-white"
-                onClick={onDismiss}
-                aria-label="Clear section highlight"
-                title="Clear section highlight"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="h-7 rounded-[4px] border border-charcoal bg-white px-2.5 text-xs font-semibold text-charcoal hover:bg-paper-soft disabled:opacity-50"
+              onClick={onEdit}
+              disabled={busy}
+              aria-label={`Edit section ${focus.section}`}
+            >
+              Edit
+            </button>
           )}
         </div>
         {editing ? (

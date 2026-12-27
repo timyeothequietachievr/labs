@@ -1281,7 +1281,6 @@ export function CvToolApp({
                       onDraft={setAfterDraft}
                       onSave={saveAfterEdit}
                       onCancel={cancelAfterEdit}
-                      onDismiss={() => setFocusedChange(null)}
                     />
                   ) : (
                     <p className="p-3 text-sm text-warm-500">
