@@ -32,8 +32,16 @@ function classifyLine(line: string, index: number, lines: string[]): JdLine | nu
 const MENU_GAP = 12;
 const MENU_EDGE = 8;
 
-function LineText({ text, keywords }: { text: string; keywords: CvKeyword[] }) {
-  return <JdKeywordText text={text} keywords={keywords} />;
+function LineText({
+  text,
+  keywords,
+  onRemove,
+}: {
+  text: string;
+  keywords: CvKeyword[];
+  onRemove: (phrase: string) => void;
+}) {
+  return <JdKeywordText text={text} keywords={keywords} onRemove={onRemove} />;
 }
 
 export function JdReview({
@@ -45,6 +53,13 @@ export function JdReview({
   keywords: CvKeyword[];
   onKeywordPriority: (text: string, priority: KeywordPriority | null) => void;
 }) {
+  function removePhrase(phrase: string) {
+    const keyword = keywords.find((item) => keywordKey(item.text) === keywordKey(phrase));
+    if (!keyword) return;
+    setMenu(null);
+    onKeywordPriority(keyword.text, null);
+  }
+
   const [menu, setMenu] = useState<{ text: string; x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => jd.replace(/\r/g, "").split("\n"), [jd]);
@@ -83,15 +98,15 @@ export function JdReview({
   );
 
   function captureSelection(event: React.MouseEvent<HTMLDivElement>) {
-    if (event.target instanceof Element && event.target.closest('[aria-label="Keyword"]')) return;
+    if (event.target instanceof Element && event.target.closest('[aria-label="Keyword"], [data-keyword-remove]')) return;
     const selection = window.getSelection();
-    const text = selection?.toString().replace(/\s+/g, " ").trim() || "";
+    const text = selection?.toString().replace(/×/g, "").replace(/\s+/g, " ").trim() || "";
     if (!text || text.length > 80 || !selection || selection.rangeCount === 0) {
       const target = event.target;
       const mark =
         target instanceof Element ? target.closest("mark[data-keyword-priority]") : null;
       if (mark && event.currentTarget.contains(mark)) {
-        const phrase = mark.textContent?.replace(/\s+/g, " ").trim() || "";
+        const phrase = (mark.getAttribute("data-keyword-text") || mark.textContent || "").replace(/\s+/g, " ").trim();
         const keyword = keywords.find((item) => keywordKey(item.text) === keywordKey(phrase));
         if (phrase && keyword) {
           setMenu({ text: keyword.text, x: event.clientX, y: event.clientY });
@@ -120,21 +135,21 @@ export function JdReview({
           if (block.kind === "h1") {
             return (
               <h1 key={index} className="font-display text-[26px] leading-tight text-charcoal">
-                <LineText text={block.text} keywords={keywords} />
+                <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
               </h1>
             );
           }
           if (block.kind === "h2") {
             return (
               <h2 key={index} className="pt-2 font-display text-lg text-ink">
-                <LineText text={block.text} keywords={keywords} />
+                <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
               </h2>
             );
           }
           if (block.kind === "h3") {
             return (
               <h3 key={index} className="pt-1 text-sm font-bold uppercase tracking-wide text-ember">
-                <LineText text={block.text} keywords={keywords} />
+                <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
               </h3>
             );
           }
@@ -142,13 +157,13 @@ export function JdReview({
             return (
               <p key={index} className="pl-4 font-reading text-[13px] leading-relaxed text-warm-700">
                 <span className="mr-2">•</span>
-                <LineText text={block.text} keywords={keywords} />
+                <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
               </p>
             );
           }
           return (
             <p key={index} className="font-reading text-[13px] leading-relaxed text-warm-700">
-              <LineText text={block.text} keywords={keywords} />
+              <LineText text={block.text} keywords={keywords} onRemove={removePhrase} />
             </p>
           );
         })}
