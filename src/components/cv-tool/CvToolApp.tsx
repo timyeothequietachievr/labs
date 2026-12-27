@@ -333,7 +333,14 @@ export function CvToolApp({
         return;
       }
       setBaseline(data.markdown);
-      setAfter(data.markdown);
+      setAfter(
+        keywords.length
+          ? boldKeywordsInMarkdown(
+              data.markdown,
+              keywords.map((keyword) => keyword.text),
+            )
+          : data.markdown,
+      );
       setMode("baseline");
       setChanges(data.changes || []);
       setQuestions(data.questions || []);
