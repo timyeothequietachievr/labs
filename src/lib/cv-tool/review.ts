@@ -21,7 +21,7 @@ const DATE_LINE =
 const METRIC =
   /(\d+(?:\.\d+)?%|\d+\+|\$\d[\d,.]*\+?|\b\d+\s+to\s+\d+\b|\b\d+\s+(?:designers?|direct reports|government agencies|UXers)\b)/gi;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
-const PHONE = /\+\d[\d\s().-]{7,}\d/;
+const PHONE = /\+\d[\d\s().-]{7,}\d|(?:^|\n)Phone:\s*(0\d(?:[\s.-]?\d){8,9})\s*(?=\n|$)/;
 
 function slug(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -154,7 +154,8 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
   const header = (headerEnd === -1 ? lines : lines.slice(0, headerEnd)).join("\n");
   const contactPlain = plain(header);
   const email = contactPlain.match(EMAIL)?.[0] || "";
-  const phone = contactPlain.match(PHONE)?.[0]?.trim() || "";
+  const phoneMatch = contactPlain.match(PHONE);
+  const phone = (phoneMatch?.[1] || phoneMatch?.[0] || "").trim();
   const contactIssues: string[] = [];
   if (email && !contactPlain.split("\n").some((line) => line.trim() === `Email: ${email}`)) {
     contactIssues.push(`write the email as "Email: ${email}"`);
@@ -205,6 +206,7 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
       );
     }
     const ungrouped = role.body.filter((line) => {
+      if (/^#{4,6}\s+/.test(line)) return false;
       const content = plain(line).replace(/^[-•]\s*/, "");
       const project = content.match(/^([^:]{2,70}):\s+\S/);
       if (!project || /https?/i.test(project[1])) return false;
@@ -220,7 +222,9 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
         ),
       );
     }
-    const notBullets = role.body.filter((line) => !/^[-•]\s+/.test(line));
+    const notBullets = role.body.filter(
+      (line) => !/^[-•]\s+/.test(line) && !/^#{4,6}\s+/.test(line) && !/^\d+[.)]\s+/.test(line),
+    );
     if (notBullets.length) {
       structure.push(`Turn the plain lines under ${role.label} into bullets.`);
     }
@@ -361,7 +365,10 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
       section: SECTION_CONTACT,
     });
   }
-  if (roles.length < 8) {
+  const clearlySplit =
+    roles.length > 0 &&
+    roles.every((role) => Boolean(role.dates && /\s+—\s+/.test(role.heading)));
+  if (roles.length < 8 && !clearlySplit) {
     questions.push({
       id: "q-role-count",
       question:

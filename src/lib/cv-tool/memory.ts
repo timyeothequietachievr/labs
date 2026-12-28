@@ -10,6 +10,8 @@ import type {
 
 export const CV_TOOL_MEMORY_KEY = "labs.cv-tool.memory.v1";
 
+export type CvReimport = { id: string; url: string };
+
 export const KEYWORDS_WIDTH_MIN = 176;
 export const KEYWORDS_WIDTH_MAX = 448;
 export const KEYWORDS_WIDTH_DEFAULT = 256;

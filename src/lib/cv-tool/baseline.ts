@@ -9,6 +9,7 @@ import {
 } from "./change-groups";
 import type { BaselineResult, ChangeItem, QuestionItem } from "./types";
 import { cleanExtractedText, dateSortKey, normalizeUrl } from "./text";
+import { buildFormattedBaseline } from "./formatted-baseline";
 
 type Role = {
   org: string;
@@ -384,6 +385,8 @@ export function markdownCvToSource(markdown: string): string {
 }
 
 export function buildBaseline(raw: string): BaselineResult {
+  const formatted = buildFormattedBaseline(raw);
+  if (formatted) return formatted;
   const source = markdownCvToSource(raw).trim();
   if (!source) {
     return {

@@ -15,6 +15,7 @@ import {
   type KeywordPriority,
 } from "@/lib/cv-tool/keywords";
 import { CvSectionView } from "@/components/cv-tool/CvSectionView";
+import { CvMarkdown } from "@/lib/cv-tool/markdown";
 import {
   locateEditedSection,
   locateSection,
@@ -25,15 +26,19 @@ import {
 } from "@/lib/cv-tool/section-focus";
 import {
   clampKeywordsWidth,
+  CV_TOOL_MEMORY_KEY,
+  type CvReimport,
   KEYWORDS_WIDTH_DEFAULT,
   KEYWORDS_WIDTH_MAX,
   KEYWORDS_WIDTH_MIN,
   readCvToolMemory,
   writeCvToolMemory,
+  type CvToolMemory,
 } from "@/lib/cv-tool/memory";
 import type { ChangesFilter } from "@/lib/cv-tool/change-groups";
 import { reviewBaseline, reviewFingerprint } from "@/lib/cv-tool/review";
 import type {
+  BaselineResult,
   ChangeItem,
   ConfirmedReview,
   CvReview,
@@ -109,9 +114,11 @@ function EditIcon() {
 export function CvToolApp({
   email,
   notionStatus,
+  reimport = null,
 }: {
   email: string;
   notionStatus: ExportStatus;
+  reimport?: CvReimport | null;
 }) {
   const [jdUrl, setJdUrl] = useState(
     "https://jobs.ashbyhq.com/lightspeedhq/878dbbdc-8977-4f8a-8040-431da25eb956",
@@ -151,6 +158,7 @@ export function CvToolApp({
   const [focusedChange, setFocusedChange] = useState<(FocusItem & { version: ReviewedVersion; nonce: number }) | null>(null);
   const [sectionEdit, setSectionEdit] = useState<{ target: SectionTarget; source: string } | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [sourceEditing, setSourceEditing] = useState(false);
   const [copiedVersion, setCopiedVersion] = useState<ReviewedVersion | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const keywordsRowRef = useRef<HTMLDivElement>(null);
@@ -348,6 +356,118 @@ export function CvToolApp({
     setBaselineReviewed(false);
     setBaselineConfirmed([]);
   }
+
+  const latestKeywords = useRef(keywords);
+  useEffect(() => {
+    latestKeywords.current = keywords;
+  }, [keywords]);
+
+  const reimportId = reimport?.id;
+  const reimportUrl = reimport?.url;
+  useEffect(() => {
+    if (!memoryReady || !reimportId || !reimportUrl) return;
+    const doneKey = `labs.cv-tool.reimport.${reimportId}`;
+    const backupKey = `labs.cv-tool.memory.backup.${reimportId}`;
+    let cancelled = false;
+
+    async function post(path: string, body: unknown) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not reimport the CV.");
+      return data;
+    }
+
+    async function refresh() {
+      let previous: string | null = null;
+      let started = false;
+      try {
+        if (window.localStorage.getItem(doneKey)) return;
+        previous = window.localStorage.getItem(backupKey);
+        if (previous === null) {
+          previous = window.localStorage.getItem(CV_TOOL_MEMORY_KEY) || "";
+          window.localStorage.setItem(backupKey, previous);
+        }
+        started = true;
+        setBusy(true);
+        setSourceCv("");
+        clearGeneratedVersions();
+        setCvNotionUrl(reimportUrl!);
+        setStatus("Cleared CV: Original. Reimporting the CV from Notion…");
+
+        const imported = await post("/api/cv-tool/fetch-cv", { url: reimportUrl });
+        if (cancelled) return;
+        if (typeof imported.text !== "string" || !imported.text.trim()) {
+          throw new Error("No CV text was found in Notion.");
+        }
+        setSourceCv(imported.text);
+        setStatus("Reimported the CV from Notion. Running the baseline…");
+
+        const result = (await post("/api/cv-tool/baseline", { cv: imported.text })) as BaselineResult & {
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!result.markdown?.trim()) throw new Error("The baseline did not create a CV.");
+        const currentKeywords = latestKeywords.current;
+        setBaseline(result.markdown);
+        setAfter(
+          currentKeywords.length
+            ? boldKeywordsInMarkdown(result.markdown, currentKeywords.map((keyword) => keyword.text))
+            : result.markdown,
+        );
+        setMode("baseline");
+        setChanges(result.changes || []);
+        setQuestions(result.questions || []);
+        setRejected(result.rejected || []);
+        setBeforeOpen(false);
+        setAfterOpen(true);
+        setTailoredOpen(false);
+        window.localStorage.setItem(doneKey, "done");
+        setStatus("Reimported the CV from Notion and ran the baseline. The previous CV was saved as a backup.");
+      } catch (error) {
+        if (cancelled) return;
+        if (started && previous) {
+          try {
+            const old = JSON.parse(previous) as Partial<CvToolMemory>;
+            setSourceCv(old.sourceCv || "");
+            setCvNotionUrl(old.cvNotionUrl || "");
+            setBaseline(old.baseline || "");
+            setAfter(old.after || "");
+            setMode(old.mode || "source");
+            setChanges(old.changes || []);
+            setQuestions(old.questions || []);
+            setRejected(old.rejected || []);
+            setTailorMeta(old.tailorMeta || null);
+            setEditedCv(old.editedCv || "");
+            setTailored(old.tailored || null);
+            setBaselineReviewed(Boolean(old.baselineReviewed));
+            setBaselineConfirmed(old.baselineConfirmed || []);
+            const tailoredRestored = old.mode === "tailored" && Boolean(old.tailored);
+            const baselineRestored = !tailoredRestored && old.mode !== "source" && Boolean(old.after);
+            setBeforeOpen(!tailoredRestored && !baselineRestored);
+            setAfterOpen(baselineRestored);
+            setTailoredOpen(tailoredRestored);
+          } catch {
+            // The backup remains in browser storage.
+          }
+        }
+        const message = error instanceof Error ? error.message : "Could not reimport the CV.";
+        setStatus(`${message} ${started ? "The previous CV was restored." : "The saved CV was kept."} Reload to try again.`);
+      } finally {
+        if (!cancelled && started) setBusy(false);
+      }
+    }
+
+    void refresh();
+    return () => {
+      cancelled = true;
+    };
+    // Run once when the saved browser session is restored.
+  }, [memoryReady, reimportId, reimportUrl]);
 
   async function loadFixture(kind: "cv" | "jd") {
     setBusy(true);
@@ -1144,6 +1264,16 @@ export function CvToolApp({
               else expandVersion("source");
             }} />
             <p className="eyebrow normal-case tracking-normal text-warm-500">CV: Original</p>
+            {beforeOpen && /^#{1,6}\s+\S/m.test(sourceCv) ? (
+              <button
+                type="button"
+                className="ml-auto text-xs underline"
+                disabled={busy}
+                onClick={() => setSourceEditing((value) => !value)}
+              >
+                {sourceEditing ? "Show formatted CV" : "Edit original"}
+              </button>
+            ) : null}
           </div>
           {beforeOpen ? (
             <>
@@ -1154,19 +1284,29 @@ export function CvToolApp({
                 onBusy={setBusy}
                 onLoad={(text, message) => {
                   setSourceCv(text);
+                  setSourceEditing(false);
                   clearGeneratedVersions();
                   setBeforeOpen(true);
                   setStatus(message);
                 }}
               />
-              <textarea
-                className="min-h-[12rem] flex-1 resize-none bg-transparent p-3 font-reading text-[15px] leading-relaxed outline-none"
-                aria-label="CV: Original"
-                value={sourceCv}
-                readOnly={busy}
-                onChange={(event) => setSourceCv(event.target.value)}
-                placeholder="Paste a CV, or load Tim CV from the Project store."
-              />
+              {!sourceEditing && /^#{1,6}\s+\S/m.test(sourceCv) ? (
+                <div className="min-h-[12rem] flex-1 overflow-auto p-3" aria-label="CV: Original">
+                  <CvMarkdown markdown={sourceCv} />
+                </div>
+              ) : (
+                <textarea
+                  className="min-h-[12rem] flex-1 resize-none bg-transparent p-3 font-reading text-[15px] leading-relaxed outline-none"
+                  aria-label="CV: Original"
+                  value={sourceCv}
+                  readOnly={busy}
+                  onChange={(event) => {
+                    setSourceCv(event.target.value);
+                    setSourceEditing(true);
+                  }}
+                  placeholder="Paste a CV, or load Tim CV from the Project store."
+                />
+              )}
             </>
           ) : null}
         </section>

@@ -8,7 +8,13 @@ const MAX_FILE_BYTES = 15 * 1024 * 1024;
 type RichText = {
   plain_text?: string;
   href?: string | null;
-  annotations?: { bold?: boolean };
+  annotations?: {
+    bold?: boolean;
+    italic?: boolean;
+    strikethrough?: boolean;
+    underline?: boolean;
+    code?: boolean;
+  };
 };
 
 type NotionFile = {
@@ -38,6 +44,8 @@ type BlockPayload = NotionFile & {
   cells?: RichText[][];
   title?: string;
   synced_from?: { block_id?: string } | null;
+  caption?: RichText[];
+  checked?: boolean;
 };
 
 type NotionBlock = {
@@ -126,20 +134,44 @@ function plain(rt: RichText[] | undefined) {
 }
 
 function markdown(rt: RichText[] | undefined) {
-  return (rt || [])
-    .map((item) => {
-      const text = item.plain_text || "";
-      if (!text.trim()) return text;
-      const leading = text.match(/^\s*/)?.[0] || "";
-      const trailing = text.match(/\s*$/)?.[0] || "";
-      let core = text.trim();
-      if (item.annotations?.bold) core = `**${core}**`;
-      if (item.href && /^(https?:\/\/|mailto:)/i.test(item.href)) {
-        const href = item.href;
-        if (core !== href && `mailto:${core}` !== href) core = `[${core}](${href})`;
-      }
-      return `${leading}${core}${trailing}`;
-    })
+  // Merge adjacent runs with the same formatting so emphasis markers stay balanced.
+  const runs: RichText[] = [];
+  for (const item of rt || []) {
+    const previous = runs[runs.length - 1];
+    if (
+      previous &&
+      (previous.href || "") === (item.href || "") &&
+      JSON.stringify(previous.annotations || {}) === JSON.stringify(item.annotations || {})
+    ) {
+      previous.plain_text = (previous.plain_text || "") + (item.plain_text || "");
+    } else {
+      runs.push({ ...item });
+    }
+  }
+  return runs
+    .map((item) =>
+      (item.plain_text || "")
+        .split("\n")
+        .map((text) => {
+          if (!text.trim()) return text;
+          const leading = text.match(/^\s*/)?.[0] || "";
+          const trailing = text.match(/\s*$/)?.[0] || "";
+          let core = text.trim();
+          const a = item.annotations || {};
+          if (a.code) core = `\`${core}\``;
+          if (a.italic) core = `_${core}_`;
+          if (a.bold) core = `**${core}**`;
+          if (a.strikethrough) core = `~~${core}~~`;
+          if (a.underline) core = `<u>${core}</u>`;
+          if (item.href && /^(https?:\/\/|mailto:)/i.test(item.href)) {
+            const href = item.href;
+            const plainCore = text.trim();
+            if (plainCore !== href && `mailto:${plainCore}` !== href) core = `[${core}](${href})`;
+          }
+          return `${leading}${core}${trailing}`;
+        })
+        .join("\n"),
+    )
     .join("")
     .trim();
 }
@@ -338,7 +370,7 @@ export async function loadCvFromNotion(input: string, selectedPageId?: string): 
     const files: Array<{ file: NotionFile; pdf: boolean }> = [];
     const lines: string[] = [];
 
-    async function walk(items: NotionBlock[], depth: number, topLevel = false) {
+    async function walk(items: NotionBlock[], depth: number, topLevel = false, listDepth = 0) {
       if (depth > 12) throw new NotionCvError("That Notion page has too many nested sections.");
       let skippingAssessment = false;
       let numbered = 0;
@@ -351,43 +383,53 @@ export async function loadCvFromNotion(input: string, selectedPageId?: string): 
         if (skippingAssessment) continue;
         if (block.type === "child_page" || block.type === "child_database") continue;
 
-        numbered = block.type === "numbered_list_item" ? numbered + 1 : 0;
         if (block.type === "file" || block.type === "pdf") {
           files.push({ file: data, pdf: block.type === "pdf" });
         }
 
+        const isList = ["bulleted_list_item", "numbered_list_item", "to_do"].includes(block.type);
+        numbered = block.type === "numbered_list_item" ? numbered + 1 : 0;
         let line = markdown(data.rich_text);
+        if (block.type === "divider") line = "---";
+        if (block.type === "table_row") {
+          line = `| ${(data.cells || []).map((cell) => markdown(cell).replace(/\n/g, " ")).join(" | ")} |`;
+        }
         if (line) {
-          switch (block.type) {
-            case "heading_1":
-              line = `# ${plain(data.rich_text).trim()}`;
-              break;
-            case "heading_2":
-              line = `## ${plain(data.rich_text).trim()}`;
-              break;
-            case "heading_3":
-            case "heading_4":
-              line = `### ${plain(data.rich_text).trim()}`;
-              break;
-            case "bulleted_list_item":
-            case "to_do":
-              line = `- ${line}`;
-              break;
-            case "numbered_list_item":
-              line = `${numbered}. ${line}`;
-              break;
+          const heading = block.type.match(/^heading_([1-4])$/);
+          if (heading) {
+            line = `${"#".repeat(Number(heading[1]))} ${line}`;
+          } else if (isList) {
+            const marker =
+              block.type === "numbered_list_item"
+                ? `${numbered}. `
+                : block.type === "to_do"
+                  ? `- [${data.checked ? "x" : " "}] `
+                  : "- ";
+            const indent = "  ".repeat(listDepth);
+            line = line
+              .split("\n")
+              .filter((part) => part.trim())
+              .map((part, index) => `${indent}${index === 0 ? marker : "  "}${part.trim()}`)
+              .join("\n");
+          } else if (block.type === "quote") {
+            line = line.split("\n").map((part) => `> ${part}`).join("\n");
+          } else if (block.type === "code") {
+            line = `\`\`\`\n${plain(data.rich_text)}\n\`\`\``;
+          } else if (listDepth > 0) {
+            const indent = "  ".repeat(listDepth);
+            line = line.split("\n").map((part) => `${indent}${part}`).join("\n");
           }
           lines.push(line);
         }
-        if (block.type === "table_row" && data.cells) {
-          const cells = data.cells.map((cell) => markdown(cell));
-          if (cells.some(Boolean)) lines.push(cells.join(" | "));
-        }
-
         if (block.type === "synced_block" && data.synced_from?.block_id) {
-          await walk(await children(data.synced_from.block_id), depth + 1);
+          await walk(await children(data.synced_from.block_id), depth + 1, false, listDepth);
         } else if (block.has_children) {
-          await walk(await children(block.id), depth + 1);
+          await walk(
+            await children(block.id),
+            depth + 1,
+            false,
+            isList ? listDepth + 1 : listDepth,
+          );
         }
       }
     }
@@ -401,18 +443,10 @@ export async function loadCvFromNotion(input: string, selectedPageId?: string): 
       for (const file of prop.files || []) files.push({ file, pdf: false });
     }
 
-    // Jobbie prefers an attached CV file, then falls back to the page body.
-    for (const { file, pdf } of files) {
-      try {
-        const text = await extractAttachment(file, pdf);
-        if (text) return { text, blocks };
-      } catch {
-        // Try the next attachment or the page body.
-      }
-    }
-
+    // The page's own text is the source of truth. Attachments are only a fallback.
     let text = lines.join("\n\n").trim();
-    if (!text) {
+    if (!text.replace(/^---$/gm, "").trim()) {
+      text = "";
       for (const [name, prop] of Object.entries(page.properties || {})) {
         if (prop.type === "rich_text" && isCvTitle(name)) {
           text = markdown(prop.rich_text);
@@ -420,7 +454,17 @@ export async function loadCvFromNotion(input: string, selectedPageId?: string): 
         }
       }
     }
-    return { text, blocks };
+    if (text) return { text, blocks };
+
+    for (const { file, pdf } of files) {
+      try {
+        const attached = await extractAttachment(file, pdf);
+        if (attached) return { text: attached, blocks };
+      } catch {
+        // Try the next attachment.
+      }
+    }
+    return { text: "", blocks };
   }
 
   async function readDatabase(databaseId: string): Promise<NotionCvResult> {

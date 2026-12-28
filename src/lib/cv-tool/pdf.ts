@@ -28,11 +28,22 @@ function fontPath(file: string) {
   return path.join(process.cwd(), "src/lib/cv-tool/fonts", file);
 }
 
+function cleanInline(text: string) {
+  return text
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1 ($2)")
+    .replace(/\[([^\]]+)\]\(mailto:[^)]+\)/g, "$1")
+    .replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?=$|[^\p{L}\p{N}_])/gu, "$1$2")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/<\/?u>/g, "")
+    .replace(/`([^`]+)`/g, "$1");
+}
+
 function stripInline(text: string) {
-  return text.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  return cleanInline(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
 }
 
 function parseRuns(input: string, forceBold = false): Run[] {
+  input = cleanInline(input);
   const runs: Run[] = [];
   const pattern = /(\*\*[^*]+\*\*|https?:\/\/[^\s)]+|www\.[^\s)]+)/g;
   let cursor = 0;
@@ -292,6 +303,23 @@ function renderMarkdown(markdown: string, layout: Layout) {
         layout.drawWrapped(`${stripInline(heading)}:`, { bold: true });
         roleOpen = true;
       }
+      continue;
+    }
+
+    const subheading = line.match(/^#{4,6}\s+(.+)$/);
+    if (subheading) {
+      layout.keepWithNext(BODY_STEP * 2);
+      layout.drawWrapped(stripInline(subheading[1]), { bold: true });
+      continue;
+    }
+
+    const numbered = line.match(/^(\d+[.)])\s+(.+)$/);
+    if (numbered) {
+      const marker = `${numbered[1]} `;
+      layout.drawWrapped(numbered[2], {
+        prefix: marker,
+        hang: layout.fonts.regular.widthOfTextAtSize(marker, BODY_SIZE),
+      });
       continue;
     }
 

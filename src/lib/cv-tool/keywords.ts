@@ -1,4 +1,5 @@
 import { escapeRegExp } from "@/lib/cv-tool/text";
+import { boldOutsideFormatting } from "./inline-emphasis";
 
 export type KeywordPriority = 1 | 2;
 
@@ -173,8 +174,7 @@ export function boldKeywordsInMarkdown(markdown: string, keywords: string[]) {
   let text = markdown;
   const ordered = [...keywords].map(normalizeKeyword).filter(Boolean).sort((a, b) => b.length - a.length);
   for (const term of ordered) {
-    const re = new RegExp(`(?<!\\*)\\b(${escapeRegExp(term)})\\b(?!\\*)`, "gi");
-    text = text.replace(re, "**$1**");
+    text = boldOutsideFormatting(text, term);
   }
   return text;
 }

@@ -2,6 +2,7 @@ import { cvSections, SECTION_SKILLS, SECTION_WHOLE_CV } from "./change-groups";
 import type { ChangeItem, QuestionItem, TailorResult } from "./types";
 import { factCheckText } from "./factcheck";
 import { escapeRegExp } from "./text";
+import { boldOutsideFormatting } from "./inline-emphasis";
 
 const SEEDS = [
   "product design",
@@ -41,7 +42,7 @@ function boldExisting(markdown: string, terms: string[]): { text: string; bolded
   for (const term of ordered) {
     const re = new RegExp(`(?<!\\*)\\b(${escapeRegExp(term)})\\b(?!\\*)`, "gi");
     if (re.test(text)) {
-      text = text.replace(re, "**$1**");
+      text = boldOutsideFormatting(text, term);
       bolded.push(term);
     }
   }

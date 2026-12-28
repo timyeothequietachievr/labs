@@ -45,24 +45,72 @@ function marked(text: string, ranges: Range[], offset: number): ReactNode {
   return nodes;
 }
 
+type InlinePart = {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  strike?: boolean;
+  underline?: boolean;
+  code?: boolean;
+  href?: string;
+};
+
+function parseInline(text: string, style: Omit<InlinePart, "text"> = {}): InlinePart[] {
+  const out: InlinePart[] = [];
+  const pattern =
+    /(\*\*[^*]+(?:\*(?!\*)[^*]*)*\*\*|~~[^~]+~~|`[^`]+`|<u>.*?<\/u>|\[[^\]\n]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|(?<![\p{L}\p{N}_])_[^_\n]+_(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}*])\*[^*\n]+\*(?![\p{L}\p{N}*]))/gu;
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > last) out.push({ ...style, text: text.slice(last, index) });
+    const token = match[0];
+    if (token.startsWith("**")) {
+      out.push(...parseInline(token.slice(2, -2), { ...style, bold: true }));
+    } else if (token.startsWith("~~")) {
+      out.push(...parseInline(token.slice(2, -2), { ...style, strike: true }));
+    } else if (token.startsWith("`")) {
+      out.push({ ...style, code: true, text: token.slice(1, -1) });
+    } else if (token.startsWith("<u>")) {
+      out.push(...parseInline(token.slice(3, -4), { ...style, underline: true }));
+    } else if (token.startsWith("[")) {
+      const link = token.match(/^\[([^\]]+)\]\((.+)\)$/)!;
+      out.push(...parseInline(link[1], { ...style, href: link[2] }));
+    } else {
+      out.push(...parseInline(token.slice(1, -1), { ...style, italic: true }));
+    }
+    last = index + token.length;
+  }
+  if (last < text.length) out.push({ ...style, text: text.slice(last) });
+  return out;
+}
+
 function inline(text: string, keyPrefix: string, highlights: string[]): ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g).map((part) => {
-    const bold = part.startsWith("**") && part.endsWith("**");
-    return { bold, text: bold ? part.slice(2, -2) : part };
-  });
+  const parts = parseInline(text);
   const ranges = highlightRanges(parts.map((part) => part.text).join(""), highlights);
   let offset = 0;
   return parts.map((part, index) => {
-    const content = marked(part.text, ranges, offset);
+    let content: ReactNode = marked(part.text, ranges, offset);
     offset += part.text.length;
-    return part.bold ? (
-      <strong key={`${keyPrefix}-${index}`} className="font-bold text-charcoal">
-        {content}
-      </strong>
-    ) : (
-      <span key={`${keyPrefix}-${index}`}>{content}</span>
-    );
+    if (part.code) content = <code className="rounded bg-paper-100 px-1 text-[0.9em]">{content}</code>;
+    if (part.bold) content = <strong className="font-bold text-charcoal">{content}</strong>;
+    if (part.italic) content = <em>{content}</em>;
+    if (part.strike) content = <s>{content}</s>;
+    if (part.underline) content = <u>{content}</u>;
+    if (part.href) {
+      content = (
+        <a href={part.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          {content}
+        </a>
+      );
+    }
+    return <span key={`${keyPrefix}-${index}`}>{content}</span>;
   });
+}
+
+type ListItem = { text: string; depth: number; ordered: boolean; number?: number };
+
+function tableCells(line: string) {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
 }
 
 export function CvMarkdown({
@@ -78,60 +126,142 @@ export function CvMarkdown({
 
   const lines = markdown.replace(/\r/g, "").split("\n");
   const nodes: ReactNode[] = [];
-  let list: string[] = [];
+  let list: ListItem[] = [];
 
   const flushList = () => {
     if (!list.length) return;
     const items = list;
     list = [];
+    const ordered = items[0].ordered && items.every((item) => item.ordered || item.depth > 0);
+    const children = items.map((item, index) => (
+      <li
+        key={index}
+        value={ordered && item.depth === 0 ? item.number : undefined}
+        className={`font-reading text-[15px] leading-relaxed text-warm-700 ${
+          item.depth > 0 ? "ml-5 list-[circle]" : ""
+        }`}
+      >
+        {inline(item.text, `li-${nodes.length}-${index}`, highlights)}
+      </li>
+    ));
     nodes.push(
-      <ul key={`ul-${nodes.length}`} className="my-2 list-disc space-y-1 pl-5">
-        {items.map((item, index) => (
-          <li key={index} className="font-reading text-[15px] leading-relaxed text-warm-700">
-            {inline(item, `li-${nodes.length}-${index}`, highlights)}
-          </li>
-        ))}
-      </ul>,
+      ordered ? (
+        <ol key={`ol-${nodes.length}`} start={items[0].number} className="my-2 list-decimal space-y-1 pl-5">
+          {children}
+        </ol>
+      ) : (
+        <ul key={`ul-${nodes.length}`} className="my-2 list-disc space-y-1 pl-5">
+          {children}
+        </ul>
+      ),
     );
   };
 
-  lines.forEach((line, index) => {
-    if (line.startsWith("- ")) {
-      list.push(line.slice(2));
-      return;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const bullet = line.match(/^(\s*)[-*+•]\s+(.*)$/);
+    const numbered = line.match(/^(\s*)(\d+)[.)]\s+(.*)$/);
+    if (bullet || numbered) {
+      const ordered = Boolean(numbered);
+      const depth = Math.floor((bullet || numbered)![1].replace(/\t/g, "  ").length / 2);
+      if (list.length && depth === 0 && list[0].ordered !== ordered) flushList();
+      let text = bullet ? bullet[2] : numbered![3];
+      text = text.replace(/^\[ \]\s+/, "☐ ").replace(/^\[x\]\s+/i, "☑ ");
+      list.push({ text, depth, ordered, number: numbered ? Number(numbered[2]) : undefined });
+      continue;
+    }
+    if (!line.trim()) {
+      // Keep consecutive list items together across blank lines.
+      const next = lines.slice(index + 1).find((item) => item.trim());
+      if (list.length && next && /^\s*(?:[-*+•]|\d+[.)])\s+/.test(next)) continue;
+      flushList();
+      continue;
+    }
+    if (list.length && /^\s{2,}\S/.test(line)) {
+      list[list.length - 1].text += ` ${line.trim()}`;
+      continue;
     }
     flushList();
-    if (!line.trim()) return;
-    if (line.startsWith("# ")) {
+
+    if (/^\s*```/.test(line)) {
+      const code: string[] = [];
+      while (index + 1 < lines.length && !/^\s*```/.test(lines[index + 1])) {
+        code.push(lines[++index]);
+      }
+      index++;
       nodes.push(
-        <h1 key={index} className="font-display text-[28px] leading-tight text-charcoal">
-          {inline(line.slice(2), `h1-${index}`, highlights)}
-        </h1>,
+        <pre key={index} className="my-2 overflow-auto rounded bg-paper-100 p-2 text-sm">
+          <code>{code.join("\n")}</code>
+        </pre>,
       );
-      return;
+      continue;
     }
-    if (line.startsWith("## ")) {
+
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      const level = heading[1].length;
+      const content = inline(heading[2], `h${level}-${index}`, highlights);
+      if (level === 1) {
+        nodes.push(<h1 key={index} className="mt-5 font-display text-[28px] leading-tight text-charcoal first:mt-0">{content}</h1>);
+      } else if (level === 2) {
+        nodes.push(<h2 key={index} className="mt-5 border-b border-paper-200 pb-1 font-display text-xl text-ink">{content}</h2>);
+      } else if (level === 3) {
+        nodes.push(<h3 key={index} className="mt-4 text-[17px] font-bold text-charcoal">{content}</h3>);
+      } else {
+        nodes.push(<h4 key={index} className="mt-3 text-[15px] font-bold text-charcoal">{content}</h4>);
+      }
+      continue;
+    }
+
+    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+      nodes.push(<hr key={index} className="my-4 border-paper-200" />);
+      continue;
+    }
+
+    if (line.startsWith("> ")) {
       nodes.push(
-        <h2 key={index} className="mt-4 font-display text-xl text-ink">
-          {inline(line.slice(3), `h2-${index}`, highlights)}
-        </h2>,
+        <blockquote key={index} className="my-2 border-l-2 border-paper-200 pl-3 font-reading text-[15px] leading-relaxed text-warm-700">
+          {inline(line.slice(2), `q-${index}`, highlights)}
+        </blockquote>,
       );
-      return;
+      continue;
     }
-    if (line.startsWith("### ")) {
+
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      const rows: string[][] = [];
+      let cursor = index;
+      while (cursor < lines.length && /^\s*\|.*\|\s*$/.test(lines[cursor])) {
+        const cells = tableCells(lines[cursor]);
+        if (!cells.every((cell) => /^:?-{3,}:?$/.test(cell))) rows.push(cells);
+        cursor++;
+      }
+      index = cursor - 1;
       nodes.push(
-        <h4 key={index} className="mt-3 text-[16px] font-bold text-charcoal">
-          {inline(line.slice(4), `h3-${index}`, highlights)}
-        </h4>,
+        <div key={index} className="my-2 overflow-auto">
+          <table className="w-full border-collapse font-reading text-[15px] text-warm-700">
+            <tbody>
+              {rows.map((row, r) => (
+                <tr key={r}>
+                  {row.map((cell, c) => (
+                    <td key={c} className="border border-paper-200 px-2 py-1">
+                      {inline(cell, `t-${index}-${r}-${c}`, highlights)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
       );
-      return;
+      continue;
     }
+
     nodes.push(
-      <p key={index} className="font-reading text-[15px] leading-relaxed text-warm-700">
+      <p key={index} className="my-1 font-reading text-[15px] leading-relaxed text-warm-700">
         {inline(line, `p-${index}`, highlights)}
       </p>,
     );
-  });
+  }
   flushList();
   return <div className="cv-markdown">{nodes}</div>;
 }

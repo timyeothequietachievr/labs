@@ -1,9 +1,11 @@
-export type CompareKind = "h1" | "h2" | "h3" | "bullet" | "p";
+export type CompareKind = "h1" | "h2" | "h3" | "h4" | "bullet" | "p";
 
 export type CompareLine = {
   kind: CompareKind;
   text: string;
   bold: boolean[];
+  formats?: string[];
+  marker?: string;
 };
 
 type Token = {
@@ -17,6 +19,7 @@ export type CompareSegment = {
   type: "same" | "added" | "deleted" | "format" | "moved";
   text: string;
   bold: boolean;
+  format?: string;
   title?: string;
 };
 
@@ -24,6 +27,7 @@ export type CompareItem =
   | {
       type: "line";
       kind: CompareKind;
+      marker?: string;
       segments: CompareSegment[];
       notes: string[];
       moved: boolean;
@@ -34,6 +38,7 @@ export const KIND_LABEL: Record<CompareKind, string> = {
   h1: "Title",
   h2: "Section heading",
   h3: "Subheading",
+  h4: "Subheading",
   bullet: "Bullet",
   p: "Paragraph",
 };
@@ -44,29 +49,68 @@ export function parseCompareLines(markdown: string): CompareLine[] {
     if (!raw.trim()) continue;
     let kind: CompareKind = "p";
     let content = raw;
-    if (raw.startsWith("- ")) {
+    let marker: string | undefined;
+    const heading = raw.match(/^(#{1,6})\s+(.+)$/);
+    const bullet = raw.match(/^\s*[-*+•]\s+(.*)$/);
+    const numbered = raw.match(/^\s*(\d+[.)])\s+(.*)$/);
+    if (bullet) {
       kind = "bullet";
+      content = bullet[1];
+    } else if (numbered) {
+      kind = "bullet";
+      content = numbered[2];
+      marker = numbered[1];
+    } else if (heading) {
+      const level = heading[1].length;
+      kind = level === 1 ? "h1" : level === 2 ? "h2" : level === 3 ? "h3" : "h4";
+      content = heading[2];
+    } else if (raw.startsWith("> ")) {
       content = raw.slice(2);
-    } else if (raw.startsWith("# ")) {
-      kind = "h1";
-      content = raw.slice(2);
-    } else if (raw.startsWith("## ")) {
-      kind = "h2";
-      content = raw.slice(3);
-    } else if (raw.startsWith("### ")) {
-      kind = "h3";
-      content = raw.slice(4);
     }
     let text = "";
     const bold: boolean[] = [];
-    for (const part of content.split(/(\*\*[^*]+\*\*)/g)) {
-      const isBold = part.startsWith("**") && part.endsWith("**") && part.length > 4;
-      const value = isBold ? part.slice(2, -2) : part;
-      text += value;
-      for (let i = 0; i < value.length; i++) bold.push(isBold);
-    }
+    const formats: string[] = [];
+    const parse = (value: string, isBold = false, style: string[] = []) => {
+      const pattern =
+        /(\*\*[^*]+(?:\*(?!\*)[^*]*)*\*\*|~~[^~]+~~|`[^`]+`|<u>.*?<\/u>|\[[^\]\n]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|(?<![\p{L}\p{N}_])_[^_\n]+_(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}*])\*[^*\n]+\*(?![\p{L}\p{N}*]))/gu;
+      const add = (part: string) => {
+        text += part;
+        for (let i = 0; i < part.length; i++) {
+          bold.push(isBold);
+          formats.push(style.join(" "));
+        }
+      };
+      let last = 0;
+      for (const match of value.matchAll(pattern)) {
+        const index = match.index ?? 0;
+        add(value.slice(last, index));
+        const token = match[0];
+        if (token.startsWith("**")) parse(token.slice(2, -2), true, style);
+        else if (token.startsWith("~~")) parse(token.slice(2, -2), isBold, [...style, "strike"]);
+        else if (token.startsWith("`")) {
+          text += token.slice(1, -1);
+          for (let i = 1; i < token.length - 1; i++) {
+            bold.push(isBold);
+            formats.push([...style, "code"].join(" "));
+          }
+        } else if (token.startsWith("<u>")) parse(token.slice(3, -4), isBold, [...style, "underline"]);
+        else if (token.startsWith("[")) {
+          const link = token.match(/^\[([^\]]+)\]\((.+)\)$/)!;
+          parse(link[1], isBold, [...style, "link"]);
+        } else parse(token.slice(1, -1), isBold, [...style, "italic"]);
+        last = index + token.length;
+      }
+      add(value.slice(last));
+    };
+    parse(content);
     const trimmed = text.trimEnd();
-    out.push({ kind, text: trimmed, bold: bold.slice(0, trimmed.length) });
+    out.push({
+      kind,
+      text: trimmed,
+      bold: bold.slice(0, trimmed.length),
+      formats: formats.slice(0, trimmed.length),
+      ...(marker ? { marker } : {}),
+    });
   }
   return out;
 }
@@ -426,9 +470,10 @@ export function compareCvs(leftText: string, rightText: string) {
     const out: CompareSegment[] = [];
     for (let i = first.start; i < last.end; i++) {
       const bold = line.bold[i];
+      const format = line.formats?.[i] || "";
       const prev = out[out.length - 1];
-      if (prev && prev.bold === bold) prev.text += line.text[i];
-      else out.push({ type: "deleted", text: line.text[i], bold });
+      if (prev && prev.bold === bold && (prev.format || "") === format) prev.text += line.text[i];
+      else out.push({ type: "deleted", text: line.text[i], bold, ...(format ? { format } : {}) });
     }
     return out;
   }
@@ -444,7 +489,7 @@ export function compareCvs(leftText: string, rightText: string) {
     function push(segment: CompareSegment) {
       if (!segment.text) return;
       const prev = segments[segments.length - 1];
-      if (prev && prev.type === segment.type && prev.bold === segment.bold && prev.title === segment.title) {
+      if (prev && prev.type === segment.type && prev.bold === segment.bold && (prev.format || "") === (segment.format || "") && prev.title === segment.title) {
         prev.text += segment.text;
       } else {
         segments.push({ ...segment });
@@ -468,7 +513,7 @@ export function compareCvs(leftText: string, rightText: string) {
         previousKind = kind;
       }
     });
-    if (previousKind && previousKind !== line.kind) {
+    if (previousKind && KIND_LABEL[previousKind] !== KIND_LABEL[line.kind]) {
       notes.push(`Was ${KIND_LABEL[previousKind as CompareKind].toLowerCase()}`);
     }
 
@@ -479,6 +524,7 @@ export function compareCvs(leftText: string, rightText: string) {
     const appendGap = (end: number) => {
       while (cursor < end) {
         const bold = line.bold[cursor];
+        const format = line.formats?.[cursor] || "";
         const prev = segments[segments.length - 1];
         let type: CompareSegment["type"] = "same";
         let title: string | undefined;
@@ -490,7 +536,7 @@ export function compareCvs(leftText: string, rightText: string) {
             title = prev.title;
           }
         }
-        push({ type, text: line.text[cursor], bold, title });
+        push({ type, text: line.text[cursor], bold, title, ...(format ? { format } : {}) });
         cursor++;
       }
     };
@@ -526,7 +572,8 @@ export function compareCvs(leftText: string, rightText: string) {
 
       const kind = classify(index);
       for (let c = token.start; c < token.end; c++) {
-        push({ type: kind.type, text: line.text[c], bold: line.bold[c], title: kind.title });
+        const format = line.formats?.[c] || "";
+        push({ type: kind.type, text: line.text[c], bold: line.bold[c], title: kind.title, ...(format ? { format } : {}) });
       }
       cursor = token.end;
 
@@ -563,7 +610,7 @@ export function compareCvs(leftText: string, rightText: string) {
       }
     });
     appendGap(line.text.length);
-    items.push({ type: "line", kind: line.kind, segments, notes, moved });
+    items.push({ type: "line", kind: line.kind, segments, notes, moved, ...(line.marker ? { marker: line.marker } : {}) });
   });
 
   for (const removed of blockBefore.get(right.length) || []) items.push({ type: "deleted", line: removed });
