@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { ChangesFilterControl, ChangesList, useChangeGroups } from "@/components/cv-tool/ChangesList";
 import { JdReview } from "@/components/cv-tool/JdReview";
 import { CvLoader } from "@/components/cv-tool/CvLoader";
+import { CvCompareModal } from "@/components/cv-tool/CvCompareModal";
 import { KeywordPill, PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import {
   boldKeywordsInMarkdown,
@@ -149,6 +150,7 @@ export function CvToolApp({
   const [baselineConfirmed, setBaselineConfirmed] = useState<ConfirmedReview[]>([]);
   const [focusedChange, setFocusedChange] = useState<(FocusItem & { version: ReviewedVersion; nonce: number }) | null>(null);
   const [sectionEdit, setSectionEdit] = useState<{ target: SectionTarget; source: string } | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [copiedVersion, setCopiedVersion] = useState<ReviewedVersion | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const keywordsRowRef = useRef<HTMLDivElement>(null);
@@ -1215,6 +1217,20 @@ export function CvToolApp({
                   >
                     {version === "baseline" ? "Run baseline" : "Tailor from baseline"}
                   </button>
+                  {version === "tailored" ? (
+                    <button
+                      type="button"
+                      className="h-7 shrink-0 rounded-[4px] border border-charcoal bg-white px-2.5 text-xs font-semibold text-charcoal hover:bg-paper-soft disabled:cursor-not-allowed disabled:opacity-50"
+                      aria-haspopup="dialog"
+                      disabled={!afterMarkdown.trim() && !tailored?.markdown.trim()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setCompareOpen(true);
+                      }}
+                    >
+                      Compare...
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal disabled:opacity-40"
@@ -1439,6 +1455,15 @@ export function CvToolApp({
           </div>
         </aside>
       </div>
+      {compareOpen ? (
+        <CvCompareModal
+          original={sourceCv}
+          baseline={afterMarkdown}
+          tailored={tailored?.markdown || ""}
+          hasUnsavedEdits={editingVersion !== null}
+          onClose={() => setCompareOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
