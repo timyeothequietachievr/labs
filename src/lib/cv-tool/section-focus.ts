@@ -8,7 +8,12 @@ import {
   SECTION_WHOLE_CV,
 } from "./change-groups";
 
-export type FocusItem = { id: string; section: string; detail: string };
+export type FocusItem = {
+  id: string;
+  section: string;
+  detail: string;
+  bucket?: "check" | "done" | "answer";
+};
 
 export type SectionTarget = {
   section: string;

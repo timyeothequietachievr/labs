@@ -63,6 +63,7 @@ export function CvSectionView({
   const selected = markdown.slice(target.start, target.end);
   const after = markdown.slice(target.end);
   const terms = focusTerms(markdown, target, focus);
+  const done = focus.bucket === "done";
   const rows = Math.min(16, Math.max(4, draft.split("\n").length + 1));
 
   return (
@@ -71,13 +72,16 @@ export function CvSectionView({
       <div
         ref={highlighted}
         data-cv-highlight={focus.section}
+        data-cv-highlight-status={done ? "done" : "pending"}
         data-cv-missing={target.missing ? "true" : undefined}
         role="region"
         aria-label={`${focus.section} in ${label}`}
-        className={`my-3 rounded-[6px] border-2 border-ember bg-ember-100/60 p-3 ${target.missing ? "border-dashed" : ""}`}
+        className={`my-3 rounded-[6px] border-2 p-3 ${
+          done ? "border-green-600 bg-green-100/70" : "border-red-600 bg-red-100/70"
+        } ${target.missing ? "border-dashed" : ""}`}
       >
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-ember-deep">
+          <p className={`text-xs font-semibold ${done ? "text-green-800" : "text-red-800"}`}>
             {target.missing ? `${focus.section} is missing. Add it here.` : focus.section}
           </p>
           {editing ? (
@@ -124,7 +128,7 @@ export function CvSectionView({
           />
         ) : selected.trim() ? (
           <div className="[&_.cv-markdown>:first-child]:mt-0">
-            <CvMarkdown markdown={selected} highlights={terms} />
+            <CvMarkdown markdown={selected} highlights={terms} highlightTone={done ? "green" : "red"} />
           </div>
         ) : null}
       </div>

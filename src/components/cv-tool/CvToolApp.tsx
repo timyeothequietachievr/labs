@@ -943,6 +943,9 @@ export function CvToolApp({
       setQuestions(nextQuestions);
       setBaselineConfirmed(confirmed);
     }
+    setFocusedChange((focus) =>
+      focus && focus.version === version && focus.id === id ? { ...focus, bucket: "done" } : focus,
+    );
     const count = nextChanges.filter((change) => change.bucket !== "done").length + nextQuestions.length;
     setStatus(
       count

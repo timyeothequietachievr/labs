@@ -16,11 +16,16 @@ type Navigation = {
   selectedId?: string;
 };
 
-function cardClass(navigation: Navigation, id: string) {
-  if (!navigation.onSelect) return "border border-paper-200 bg-white/70 p-2";
-  return `cursor-pointer border p-2 transition-colors hover:border-ember ${
-    navigation.selectedId === id ? "border-ember bg-ember-100/60" : "border-paper-200 bg-white/70"
-  }`;
+function cardClass(navigation: Navigation, id: string, done: boolean) {
+  const selected = navigation.selectedId === id;
+  const colors = done
+    ? selected
+      ? "border-green-600 bg-green-100 ring-1 ring-green-600"
+      : "border-green-300 bg-green-50 hover:border-green-600"
+    : selected
+      ? "border-red-600 bg-red-100 ring-1 ring-red-600"
+      : "border-red-300 bg-red-50 hover:border-red-600";
+  return `border p-2 ${colors}${navigation.onSelect ? " cursor-pointer transition-colors" : ""}`;
 }
 
 function CardContent({
@@ -36,7 +41,9 @@ function CardContent({
   return (
     <button
       type="button"
-      className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+      className={`block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 ${
+        item.bucket === "done" ? "focus-visible:outline-green-700" : "focus-visible:outline-red-700"
+      }`}
       aria-pressed={navigation.selectedId === item.id}
       title={`Show ${item.section} in the CV`}
     >
@@ -69,18 +76,20 @@ function ConfirmButton({ id, onConfirm }: { id: string; onConfirm?: (id: string)
 function ChangeCard({
   item,
   section,
+  bucket,
   navigation,
   onConfirm,
 }: {
   item: GroupedChange;
   section: string;
+  bucket: "check" | "done";
   navigation: Navigation;
   onConfirm?: (id: string) => void;
 }) {
-  const focus = { id: item.id, section, detail: item.detail };
+  const focus = { id: item.id, section, detail: item.detail, bucket };
   return (
     <li
-      className={cardClass(navigation, item.id)}
+      className={cardClass(navigation, item.id, bucket === "done")}
       data-change-id={item.id}
       onClick={(event) => {
         if (event.detail !== 0 && window.getSelection()?.toString()) return;
@@ -88,7 +97,7 @@ function ChangeCard({
       }}
     >
       <CardContent item={focus} navigation={navigation}>
-        <span className="block text-[11px] font-bold tracking-wide text-ember uppercase">{sourceLabel(item.source)}</span>
+        <span className={`block text-[11px] font-bold tracking-wide uppercase ${bucket === "done" ? "text-green-800" : "text-red-800"}`}>{sourceLabel(item.source)}</span>
         <span className="block text-sm font-semibold text-charcoal">{item.label}</span>
         <span className="block text-xs text-warm-700">{item.detail}</span>
       </CardContent>
@@ -139,23 +148,23 @@ function GroupView({
       <h3 className="font-display text-[15px] leading-snug font-semibold text-charcoal">{group.section}</h3>
       <div className="mt-2 space-y-3">
         {showAnswer ? (
-          <Subgroup title="Needs your answer" tone="text-ink" count={group.answer.length}>
+          <Subgroup title="Needs your answer" tone="text-red-800" count={group.answer.length}>
             {group.answer.map((item) => {
-              const focus = { id: item.id, section: group.section, detail: item.text };
+              const focus = { id: item.id, section: group.section, detail: item.text, bucket: "answer" as const };
               return (
                 <li
                   key={item.id}
-                  className={`flex gap-2 ${cardClass(navigation, item.id)}`}
+                  className={`flex gap-2 ${cardClass(navigation, item.id, false)}`}
                   data-question-id={item.id}
                   onClick={(event) => {
                     if (event.detail !== 0 && window.getSelection()?.toString()) return;
                     navigation.onSelect?.(focus);
                   }}
                 >
-                  <span className="font-display text-sm font-semibold text-ink tabular-nums">{item.number}.</span>
+                  <span className="font-display text-sm font-semibold text-red-800 tabular-nums">{item.number}.</span>
                   <div className="min-w-0 flex-1">
                     <CardContent item={focus} navigation={navigation}>
-                      <span className="block text-[11px] font-bold tracking-wide text-ink uppercase">{sourceLabel(item.source)}</span>
+                      <span className="block text-[11px] font-bold tracking-wide text-red-800 uppercase">{sourceLabel(item.source)}</span>
                       <span className="block text-sm text-warm-700">{item.text}</span>
                     </CardContent>
                     <ConfirmButton id={item.id} onConfirm={onConfirm} />
@@ -166,16 +175,16 @@ function GroupView({
           </Subgroup>
         ) : null}
         {showCheck ? (
-          <Subgroup title="Check these" tone="text-ember" count={group.check.length}>
+          <Subgroup title="Check these" tone="text-red-800" count={group.check.length}>
               {group.check.map((item) => (
-                <ChangeCard key={item.id} item={item} section={group.section} navigation={navigation} onConfirm={onConfirm} />
+                <ChangeCard key={item.id} item={item} section={group.section} bucket="check" navigation={navigation} onConfirm={onConfirm} />
             ))}
           </Subgroup>
         ) : null}
         {showDone ? (
-          <Subgroup title="Done for you" tone="text-warm-700" count={group.done.length}>
+          <Subgroup title="Done for you" tone="text-green-800" count={group.done.length}>
             {group.done.map((item) => (
-              <ChangeCard key={item.id} item={item} section={group.section} navigation={navigation} />
+              <ChangeCard key={item.id} item={item} section={group.section} bucket="done" navigation={navigation} />
             ))}
           </Subgroup>
         ) : null}
@@ -209,13 +218,29 @@ export function ChangesFilterControl({
             data-filter={option.value}
             onClick={() => onFilter(option.value)}
             className={`flex min-w-0 flex-col items-center justify-center rounded-[4px] px-1 py-1 text-center leading-tight transition-colors ${
-              selected
-                ? "bg-white text-charcoal shadow-sm ring-1 ring-paper-200"
-                : "text-warm-700 hover:bg-white/60 hover:text-charcoal"
+              option.value === "done"
+                ? selected
+                  ? "bg-green-100 text-green-800 shadow-sm ring-1 ring-green-600"
+                  : "text-green-800 hover:bg-green-50"
+                : option.value === "check" || option.value === "answer"
+                  ? selected
+                    ? "bg-red-100 text-red-800 shadow-sm ring-1 ring-red-600"
+                    : "text-red-800 hover:bg-red-50"
+                  : selected
+                    ? "bg-white text-charcoal shadow-sm ring-1 ring-paper-200"
+                    : "text-warm-700 hover:bg-white/60 hover:text-charcoal"
             }`}
           >
             <span className="text-[11px] font-semibold">{option.label}</span>
-            <span className={`text-[10px] tabular-nums ${selected ? "text-ember" : "text-warm-500"}`}>
+            <span className={`text-[10px] tabular-nums ${
+                option.value === "done"
+                  ? "text-green-800"
+                  : option.value === "check" || option.value === "answer"
+                    ? "text-red-800"
+                    : selected
+                      ? "text-charcoal"
+                      : "text-warm-500"
+              }`}>
               {counts[option.value]}
             </span>
           </button>

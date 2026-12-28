@@ -25,7 +25,7 @@ function highlightRanges(text: string, highlights: string[]): Range[] {
   return ranges;
 }
 
-function marked(text: string, ranges: Range[], offset: number): ReactNode {
+function marked(text: string, ranges: Range[], offset: number, highlightClass: string): ReactNode {
   const nodes: ReactNode[] = [];
   let last = 0;
   for (const range of ranges) {
@@ -34,7 +34,7 @@ function marked(text: string, ranges: Range[], offset: number): ReactNode {
     if (start >= end) continue;
     if (start > last) nodes.push(text.slice(last, start));
     nodes.push(
-      <mark key={start} data-cv-text-highlight className="rounded-[2px] bg-ember-200 text-charcoal">
+      <mark key={start} data-cv-text-highlight className={`rounded-[2px] ${highlightClass} text-charcoal`}>
         {text.slice(start, end)}
       </mark>,
     );
@@ -84,12 +84,17 @@ function parseInline(text: string, style: Omit<InlinePart, "text"> = {}): Inline
   return out;
 }
 
-function inline(text: string, keyPrefix: string, highlights: string[]): ReactNode[] {
+function inline(
+  text: string,
+  keyPrefix: string,
+  highlights: string[],
+  highlightClass = "bg-ember-200",
+): ReactNode[] {
   const parts = parseInline(text);
   const ranges = highlightRanges(parts.map((part) => part.text).join(""), highlights);
   let offset = 0;
   return parts.map((part, index) => {
-    let content: ReactNode = marked(part.text, ranges, offset);
+    let content: ReactNode = marked(part.text, ranges, offset, highlightClass);
     offset += part.text.length;
     if (part.code) content = <code className="rounded bg-paper-100 px-1 text-[0.9em]">{content}</code>;
     if (part.bold) content = <strong className="font-bold text-charcoal">{content}</strong>;
@@ -116,13 +121,20 @@ function tableCells(line: string) {
 export function CvMarkdown({
   markdown,
   highlights = [],
+  highlightTone,
 }: {
   markdown: string;
   highlights?: string[];
+  highlightTone?: "green" | "red";
 }) {
   if (!markdown.trim()) {
     return <p className="text-sm text-warm-500">Nothing to show yet.</p>;
   }
+
+  const highlightClass =
+    highlightTone === "green" ? "bg-green-200" : highlightTone === "red" ? "bg-red-200" : "bg-ember-200";
+  const renderInline = (text: string, keyPrefix: string, terms: string[]) =>
+    inline(text, keyPrefix, terms, highlightClass);
 
   const lines = markdown.replace(/\r/g, "").split("\n");
   const nodes: ReactNode[] = [];
@@ -141,7 +153,7 @@ export function CvMarkdown({
           item.depth > 0 ? "ml-5 list-[circle]" : ""
         }`}
       >
-        {inline(item.text, `li-${nodes.length}-${index}`, highlights)}
+        {renderInline(item.text, `li-${nodes.length}-${index}`, highlights)}
       </li>
     ));
     nodes.push(
@@ -200,7 +212,7 @@ export function CvMarkdown({
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
     if (heading) {
       const level = heading[1].length;
-      const content = inline(heading[2], `h${level}-${index}`, highlights);
+      const content = renderInline(heading[2], `h${level}-${index}`, highlights);
       if (level === 1) {
         nodes.push(<h1 key={index} className="mt-5 font-display text-[28px] leading-tight text-charcoal first:mt-0">{content}</h1>);
       } else if (level === 2) {
@@ -221,7 +233,7 @@ export function CvMarkdown({
     if (line.startsWith("> ")) {
       nodes.push(
         <blockquote key={index} className="my-2 border-l-2 border-paper-200 pl-3 font-reading text-[15px] leading-relaxed text-warm-700">
-          {inline(line.slice(2), `q-${index}`, highlights)}
+          {renderInline(line.slice(2), `q-${index}`, highlights)}
         </blockquote>,
       );
       continue;
@@ -244,7 +256,7 @@ export function CvMarkdown({
                 <tr key={r}>
                   {row.map((cell, c) => (
                     <td key={c} className="border border-paper-200 px-2 py-1">
-                      {inline(cell, `t-${index}-${r}-${c}`, highlights)}
+                      {renderInline(cell, `t-${index}-${r}-${c}`, highlights)}
                     </td>
                   ))}
                 </tr>
@@ -258,7 +270,7 @@ export function CvMarkdown({
 
     nodes.push(
       <p key={index} className="my-1 font-reading text-[15px] leading-relaxed text-warm-700">
-        {inline(line, `p-${index}`, highlights)}
+        {renderInline(line, `p-${index}`, highlights)}
       </p>,
     );
   }
