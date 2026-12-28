@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { JdKeywordText } from "@/components/cv-tool/JdKeywordText";
 import { keywordKey, type CvKeyword, type KeywordPriority } from "@/lib/cv-tool/keywords";
+import { formatJobDescription } from "@/lib/cv-tool/job-description-text";
 
 type JdLine = {
   kind: "h1" | "h2" | "h3" | "li" | "p";
@@ -17,11 +18,14 @@ function classifyLine(line: string, index: number, lines: string[]): JdLine | nu
   if (trimmed.startsWith("### ")) return { kind: "h3", text: trimmed.slice(4) };
   if (trimmed.startsWith("- ")) return { kind: "li", text: trimmed.slice(2) };
   const previousBlank = index === 0 || !lines[index - 1]?.trim();
-  const next = lines[index + 1]?.trim() || "";
+  let nextIndex = index + 1;
+  while (nextIndex < lines.length && !lines[nextIndex]?.trim()) nextIndex += 1;
+  const next = lines[nextIndex]?.trim() || "";
   const shortHeading =
     previousBlank &&
     trimmed.length <= 72 &&
     !/[.!?]$/.test(trimmed) &&
+    /[A-Za-z]/.test(trimmed) &&
     trimmed.split(" ").length <= 10 &&
     Boolean(next);
   if (index === 0 && trimmed.length <= 90) return { kind: "h1", text: trimmed };
@@ -62,7 +66,8 @@ export function JdReview({
 
   const [menu, setMenu] = useState<{ text: string; x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const lines = useMemo(() => jd.replace(/\r/g, "").split("\n"), [jd]);
+  const displayJd = useMemo(() => formatJobDescription(jd), [jd]);
+  const lines = useMemo(() => displayJd.replace(/\r/g, "").split("\n"), [displayJd]);
 
   useLayoutEffect(() => {
     const node = menuRef.current;
@@ -124,7 +129,7 @@ export function JdReview({
     setMenu({ text, x: event.clientX, y: event.clientY });
   }
 
-  if (!jd.trim()) {
+  if (!displayJd.trim()) {
     return <p className="p-3 text-sm text-warm-500">Fetch a URL, load the sample JD, or paste the job description.</p>;
   }
 

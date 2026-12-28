@@ -16,6 +16,7 @@ import {
 } from "@/lib/cv-tool/keywords";
 import { CvSectionView } from "@/components/cv-tool/CvSectionView";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
+import { formatJobDescription } from "@/lib/cv-tool/job-description-text";
 import {
   locateEditedSection,
   locateSection,
@@ -174,7 +175,7 @@ export function CvToolApp({
     if (saved) {
       setJdUrl(saved.jdUrl);
       setCvNotionUrl(saved.cvNotionUrl || "");
-      setJd(saved.jd);
+      setJd(formatJobDescription(saved.jd));
       setSourceCv(saved.sourceCv);
       setBaseline(saved.baseline);
       setAfter(saved.after);
@@ -484,10 +485,10 @@ export function CvToolApp({
         clearGeneratedVersions();
         setStatus("Loaded Tim CV from the Project store.");
       } else {
-        setJd(data.text);
+        setJd(formatJobDescription(data.text));
         if (data.url) setJdUrl(data.url);
         setJdEditing(false);
-        await refreshKeywords(data.text, data.url || jdUrl);
+        await refreshKeywords(formatJobDescription(data.text), data.url || jdUrl);
         setStatus("Loaded the sample Lightspeed job description.");
       }
     } finally {
@@ -509,9 +510,10 @@ export function CvToolApp({
         setStatus(data.error || "Job URL fetch failed.");
         return;
       }
-      setJd(data.text);
+      const text = formatJobDescription(data.text);
+      setJd(text);
       setJdEditing(false);
-      await refreshKeywords(data.text, jdUrl);
+      await refreshKeywords(text, jdUrl);
       setStatus(data.message || "Fetched the job description from the URL.");
     } finally {
       setBusy(false);
@@ -1247,8 +1249,10 @@ export function CvToolApp({
                   value={jd}
                   onChange={(event) => setJd(event.target.value)}
                   onBlur={() => {
+                    const text = formatJobDescription(jd);
+                    if (text !== jd) setJd(text);
                     setJdEditing(false);
-                    void refreshKeywords(jd, jdUrl);
+                    void refreshKeywords(text, jdUrl);
                   }}
                   placeholder="Fetch a URL, load the sample JD, or paste the job description."
                 />
