@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChangesFilterControl, ChangesList, useChangeGroups } from "@/components/cv-tool/ChangesList";
 import { JdReview } from "@/components/cv-tool/JdReview";
+import { CvLoader } from "@/components/cv-tool/CvLoader";
 import { KeywordPill, PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import {
   boldKeywordsInMarkdown,
@@ -114,6 +115,7 @@ export function CvToolApp({
   const [jdUrl, setJdUrl] = useState(
     "https://jobs.ashbyhq.com/lightspeedhq/878dbbdc-8977-4f8a-8040-431da25eb956",
   );
+  const [cvNotionUrl, setCvNotionUrl] = useState("");
   const [jd, setJd] = useState("");
   const [sourceCv, setSourceCv] = useState("");
   const [baseline, setBaseline] = useState("");
@@ -161,6 +163,7 @@ export function CvToolApp({
     const saved = readCvToolMemory();
     if (saved) {
       setJdUrl(saved.jdUrl);
+      setCvNotionUrl(saved.cvNotionUrl || "");
       setJd(saved.jd);
       setSourceCv(saved.sourceCv);
       setBaseline(saved.baseline);
@@ -210,6 +213,7 @@ export function CvToolApp({
     if (!memoryReady) return;
     writeCvToolMemory({
       jdUrl,
+      cvNotionUrl,
       jd,
       sourceCv,
       baseline,
@@ -234,6 +238,7 @@ export function CvToolApp({
   }, [
     memoryReady,
     jdUrl,
+    cvNotionUrl,
     jd,
     sourceCv,
     baseline,
@@ -462,6 +467,10 @@ export function CvToolApp({
   }
 
   async function runBaseline() {
+    if (!sourceCv.trim()) {
+      setStatus("Load or paste a CV into CV: Original before running the baseline.");
+      return;
+    }
     if (editedCv.trim()) {
       setBeforeOpen(false);
       setAfterOpen(true);
@@ -511,7 +520,7 @@ export function CvToolApp({
   }
 
   async function runTailor() {
-    if (!baseline) {
+    if (!baseline.trim() || !afterMarkdown.trim()) {
       setStatus("Run the baseline first. Tailoring starts from that baseline.");
       return;
     }
@@ -917,22 +926,6 @@ export function CvToolApp({
             >
               Load sample JD
             </button>
-            <button
-              type="button"
-              className="h-9 rounded-[4px] bg-ember px-3 text-sm font-semibold text-paper"
-              onClick={runBaseline}
-              disabled={busy || editingVersion !== null}
-            >
-              Run baseline
-            </button>
-            <button
-              type="button"
-              className="h-9 rounded-[4px] bg-ink px-3 text-sm font-semibold text-paper disabled:opacity-50"
-              onClick={runTailor}
-              disabled={busy || !baseline || editingVersion !== null}
-            >
-              Tailor from baseline
-            </button>
             <label className="flex items-center gap-2 text-sm">
               Export
               <select
@@ -1152,24 +1145,23 @@ export function CvToolApp({
           </div>
           {beforeOpen ? (
             <>
-              <label className="mt-2 block px-3 text-xs text-warm-500">
-                Upload a .txt or .md CV
-                <input
-                  className="mt-1 block w-full text-xs"
-                  type="file"
-                  accept=".txt,.md,text/plain,text/markdown"
-                  onChange={async (event) => {
-                    const file = event.target.files?.[0];
-                    if (!file) return;
-                    setSourceCv(await file.text());
-                    clearGeneratedVersions();
-                    setBeforeOpen(true);
-                  }}
-                />
-              </label>
+              <CvLoader
+                notionUrl={cvNotionUrl}
+                onNotionUrl={setCvNotionUrl}
+                busy={busy || editingVersion !== null}
+                onBusy={setBusy}
+                onLoad={(text, message) => {
+                  setSourceCv(text);
+                  clearGeneratedVersions();
+                  setBeforeOpen(true);
+                  setStatus(message);
+                }}
+              />
               <textarea
                 className="min-h-[12rem] flex-1 resize-none bg-transparent p-3 font-reading text-[15px] leading-relaxed outline-none"
+                aria-label="CV: Original"
                 value={sourceCv}
+                readOnly={busy}
                 onChange={(event) => setSourceCv(event.target.value)}
                 placeholder="Paste a CV, or load Tim CV from the Project store."
               />
@@ -1203,6 +1195,26 @@ export function CvToolApp({
                     }}
                   />
                   <p className="eyebrow normal-case tracking-normal text-warm-500">{label}</p>
+                  <button
+                    type="button"
+                    className={`h-7 shrink-0 rounded-[4px] px-2.5 text-xs font-semibold text-paper disabled:cursor-not-allowed disabled:opacity-50 ${
+                      version === "baseline" ? "bg-ember" : "bg-ink"
+                    }`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (version === "baseline") void runBaseline();
+                      else void runTailor();
+                    }}
+                    disabled={
+                      busy ||
+                      editingVersion !== null ||
+                      (version === "baseline"
+                        ? !sourceCv.trim()
+                        : !baseline.trim() || !afterMarkdown.trim())
+                    }
+                  >
+                    {version === "baseline" ? "Run baseline" : "Tailor from baseline"}
+                  </button>
                   <button
                     type="button"
                     className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal disabled:opacity-40"

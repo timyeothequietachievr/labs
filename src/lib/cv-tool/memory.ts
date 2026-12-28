@@ -20,6 +20,7 @@ export function clampKeywordsWidth(width: number) {
 
 export type CvToolMemory = {
   jdUrl: string;
+  cvNotionUrl?: string;
   jd: string;
   sourceCv: string;
   baseline: string;
@@ -56,6 +57,7 @@ export function readCvToolMemory(): CvToolMemory | null {
     if (!parsed || typeof parsed !== "object") return null;
     return {
       jdUrl: typeof parsed.jdUrl === "string" ? parsed.jdUrl : "",
+      cvNotionUrl: typeof parsed.cvNotionUrl === "string" ? parsed.cvNotionUrl : "",
       jd: typeof parsed.jd === "string" ? parsed.jd : "",
       sourceCv: typeof parsed.sourceCv === "string" ? parsed.sourceCv : "",
       baseline: typeof parsed.baseline === "string" ? parsed.baseline : "",
