@@ -51,6 +51,46 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "CV Atkinson Hyperlegible";
+  src: url("../lib/cv-tool/fonts/AtkinsonHyperlegible-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CV Atkinson Hyperlegible";
+  src: url("../lib/cv-tool/fonts/AtkinsonHyperlegible-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CV Atkinson Hyperlegible";
+  src: url("../lib/cv-tool/fonts/AtkinsonHyperlegible-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CV Atkinson Hyperlegible";
+  src: url("../lib/cv-tool/fonts/AtkinsonHyperlegible-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* CV tool only: every text style uses Atkinson Hyperlegible. */
+.cv-tool-font,
+.cv-tool-font *,
+.cv-tool-font ::before,
+.cv-tool-font ::after {
+  font-family: "CV Atkinson Hyperlegible", "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
+}
+
 :root {
   --tqa-ember: #d54a2f;
   --tqa-ember-deep: #8a2a1c;

@@ -16,6 +16,14 @@ export const projects: Project[] = [
     hrefLabel: "career-ops.org",
   },
   {
+    name: "CV tool",
+    platform: "Web app · Admin",
+    description:
+      "Admin baseline and optional job-description tailor. Baseline first, never invent facts, and ask when information is missing.",
+    href: "/cv-tool",
+    hrefLabel: "Open CV tool",
+  },
+  {
     name: "Web Job Search",
     platform: "Web app · Coach",
     description:
