@@ -1545,6 +1545,8 @@ export function CvToolApp({
                       markdown={markdown}
                       label={label}
                       focus={focusedChange?.version === version ? focusedChange : null}
+                      changes={shownChanges}
+                      questions={shownQuestions}
                       editing={editing && sectionEdit !== null}
                       draft={afterDraft}
                       busy={busy}

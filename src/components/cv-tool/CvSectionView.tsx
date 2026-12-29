@@ -2,12 +2,16 @@
 
 import { useEffect, useRef } from "react";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
+import { bulletIssueLabel } from "@/lib/cv-tool/change-groups";
 import { focusTerms, locateFocusLine, locateSection, type FocusItem } from "@/lib/cv-tool/section-focus";
+import type { ChangeItem, QuestionItem } from "@/lib/cv-tool/types";
 
 export function CvSectionView({
   markdown,
   label,
   focus,
+  changes,
+  questions,
   editing,
   draft,
   busy,
@@ -19,6 +23,8 @@ export function CvSectionView({
   markdown: string;
   label: string;
   focus: (FocusItem & { nonce: number }) | null;
+  changes: ChangeItem[];
+  questions: QuestionItem[];
   editing: boolean;
   draft: string;
   busy: boolean;
@@ -68,6 +74,10 @@ export function CvSectionView({
   const done = focus.bucket === "done";
   const rows = Math.min(16, Math.max(4, draft.split("\n").length + 1));
   const highlightLine = selected.replace(/\*\*/g, "").replace(/^#+\s+/, "").replace(/^[-•]\s+/, "").trim();
+  const issueLabel = !editing && !target.missing ? bulletIssueLabel(markdown, changes, questions, focus.section, selected) : "";
+  const boxLabel = target.missing
+    ? `${focus.section} is missing. Add it here.`
+    : issueLabel || focus.section;
 
   return (
     <div ref={container} className="min-h-0 flex-1 overflow-auto p-3" aria-label={label}>
@@ -76,6 +86,7 @@ export function CvSectionView({
         ref={highlighted}
         data-cv-highlight={focus.section}
         data-cv-highlight-line={highlightLine || undefined}
+        data-cv-highlight-label={boxLabel}
         data-cv-highlight-status={done ? "done" : "pending"}
         data-cv-missing={target.missing ? "true" : undefined}
         role="region"
@@ -86,7 +97,7 @@ export function CvSectionView({
       >
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className={`text-xs font-semibold ${done ? "text-green-800" : "text-red-800"}`}>
-            {target.missing ? `${focus.section} is missing. Add it here.` : focus.section}
+            {boxLabel}
           </p>
           {editing ? (
             <div className="flex items-center gap-1.5">

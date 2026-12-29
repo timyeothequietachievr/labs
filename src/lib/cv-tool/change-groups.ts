@@ -153,6 +153,46 @@ function bulletFor(text: string, leads: string[]) {
   return best;
 }
 
+function sameLabel(a: string, b: string) {
+  return a.replace(/\*\*/g, "").trim().toLowerCase() === b.replace(/\*\*/g, "").trim().toLowerCase();
+}
+
+/**
+ * Label for a highlighted bullet: how many open issues it has, then each heuristic name.
+ * Done items are not open. A role-level item that names this bullet is included.
+ */
+export function bulletIssueLabel(
+  markdown: string,
+  changes: ChangeItem[],
+  questions: QuestionItem[],
+  section: string,
+  line: string,
+) {
+  if (!/^[-•]\s+/.test(line.trim())) return "";
+  const lead = bulletLeadIn(line);
+  if (!lead) return "";
+  const group = groupChanges(markdown, changes, questions).groups.find(
+    (item) => item.section === section || sameLabel(item.section, section),
+  );
+  if (!group) return "";
+  const bullet = group.bullets.find((item) => sameLabel(item.label, lead));
+  const namesLead = (text: string) => text.toLowerCase().includes(lead.toLowerCase());
+  const open = [
+    ...(bullet?.answer || []),
+    ...group.answer.filter((item) => namesLead(item.text)),
+    ...(bullet?.check || []),
+    ...group.check.filter((item) => namesLead(`${item.label} ${item.detail}`)),
+  ];
+  const seen = new Set<string>();
+  const issues = open.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+  if (!issues.length) return "0";
+  return `${issues.length}: ${issues.map((item) => item.heuristic).filter(Boolean).join(", ")}`;
+}
+
 export function groupChanges(markdown: string, changes: ChangeItem[], questions: QuestionItem[]) {
   const groups = new Map<string, ChangeGroup>();
   const group = (section: string) => {
