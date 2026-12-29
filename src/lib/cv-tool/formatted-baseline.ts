@@ -6,6 +6,20 @@ import {
   SECTION_SUMMARY,
   SECTION_WHOLE_CV,
 } from "./change-groups";
+import {
+  containsDatedRole,
+  conventionalRoleHeadings,
+  cvOutline,
+  isSummaryHeading,
+  nodeTenure,
+  outerIsTitle,
+  roleGroups,
+  sectionKind,
+  splitCombinedHeading,
+  stripEmphasis,
+  type HeadingNode,
+  type RoleGroup,
+} from "./cv-structure";
 import { dateSortKey, normalizeUrl } from "./text";
 import type { BaselineResult, ChangeItem, QuestionItem } from "./types";
 
@@ -16,19 +30,15 @@ const RANGE = String.raw`${POINT}\s*(?:[-–—]|\bto\b)\s*(?:${POINT}|present|c
 export const FORMATTED_METRIC =
   /(\d+(?:\.\d+)?%|\d+\+|\$\d[\d,.]*\+?|\b\d+\s+to\s+\d+\b|\b\d+\s+(?:designers?|direct reports|government agencies|UXers)\b)/gi;
 
-type Node = { level: number; title: string; content: string[] };
-type Role = { org: string; title: string; dates: string; body: string[] };
-type Section = { title: string; lines: string[]; roles?: Role[]; intro?: string[] };
-
-export function stripEmphasis(value: string) {
-  return value
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/~~([^~]+)~~/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?=$|[^\p{L}\p{N}_])/gu, "$1$2")
-    .replace(/<\/?u>/g, "")
-    .trim();
-}
+type Node = HeadingNode;
+type Role = { org: string; title: string; dates: string; body: string[]; header?: string[] };
+type Section = {
+  title: string;
+  lines: string[];
+  roles?: Role[];
+  intro?: string[];
+  kind?: Kind | null;
+};
 
 function key(value: string) {
   return stripEmphasis(value).toLowerCase().replace(/:$/, "").replace(/\s+/g, " ").trim();
@@ -36,7 +46,7 @@ function key(value: string) {
 
 type Kind = "experience" | "education" | "summary" | "other";
 
-function sectionKind(title: string): Kind | null {
+function legacySectionKind(title: string): Kind | null {
   const k = key(title);
   if (/^(?:(?:work|working|professional|relevant|career|employment)\s+)?(?:experience|employment|employment history|work history|career history)(?:\s*\(.*\))?$/.test(k)) {
     return "experience";
@@ -90,14 +100,14 @@ const SUBHEADING =
   /^(?:responsibilities|key responsibilities|achievements|key achievements|highlights|selected highlights|projects|selected projects|impact|results|outcomes|learnings|duties|overview|accomplishments|key accomplishments)$/i;
 
 function parseNodes(raw: string): Node[] {
-  const nodes: Node[] = [{ level: 0, title: "", content: [] }];
+  const nodes: Node[] = [{ level: 0, title: "", line: -1, content: [] }];
   let fence = false;
   for (const line of raw.replace(/\r/g, "").split("\n")) {
     if (/^\s*```/.test(line)) fence = !fence;
     const heading = !fence ? line.match(/^(#{1,6})\s+(.+?)\s*$/) : null;
     if (/^\s*#{1,6}\s*$/.test(line) && !fence) continue;
     if (heading) {
-      nodes.push({ level: heading[1].length, title: heading[2].trim(), content: [] });
+      nodes.push({ level: heading[1].length, title: heading[2].trim(), line: 0, content: [] });
     } else {
       nodes[nodes.length - 1].content.push(line.replace(/\s+$/, ""));
     }
@@ -220,6 +230,122 @@ function readExperience(nodes: Node[], start: number, end: number) {
   return { roles, intro };
 }
 
+/* Structure-preserving experience. */
+
+type RenderedGroup = { dates: string; roles: Role[] };
+
+const hashes = (level: number) => "#".repeat(Math.max(1, Math.min(6, level)));
+
+function bodyWithout(node: Node, consumed: number) {
+  return node.content.filter((_, index) => index !== consumed);
+}
+
+/** The heading line, followed directly by its date line when the dates sit underneath. */
+function headerOf(node: Node, level: number) {
+  const { consumed } = nodeTenure(node);
+  const lines = [`${hashes(level)} ${node.title}`];
+  if (consumed >= 0) lines.push(node.content[consumed].trim());
+  return lines;
+}
+
+function subheadings(nodes: Node[], from: number, to: number, shift: (level: number) => number) {
+  const out: string[] = [];
+  for (let i = from; i < to; i++) out.push("", `${hashes(shift(nodes[i].level))} ${nodes[i].title}`, ...nodes[i].content);
+  return out;
+}
+
+function renderGroups(nodes: Node[], groups: RoleGroup[], sectionLevel: number, implicit: boolean): RenderedGroup[] {
+  const paired = groups.filter((group) => group.members.length);
+  const orientation = new Map(
+    outerIsTitle(
+      paired.map((group) => ({
+        outer: nodeTenure(nodes[group.outer]).text,
+        inner: nodeTenure(nodes[group.members[0].inner]).text,
+      })),
+    ).map((value, i) => [paired[i], value] as const),
+  );
+  const companyFirst = [...orientation.values()].filter((value) => !value).length > orientation.size / 2;
+  const reference = paired[0];
+  const outerLevel = reference ? nodes[reference.outer].level : sectionLevel + 1;
+  const innerGap = reference ? nodes[reference.members[0].inner].level - nodes[reference.outer].level : 1;
+  // Keep the source levels unless there is no room for the Experience heading above them.
+  const shiftFor = (level: number) => (implicit || level > sectionLevel ? 0 : sectionLevel + 1 - level);
+
+  const rendered: RenderedGroup[] = [];
+  for (const group of groups) {
+    const outer = nodes[group.outer];
+    const own = nodeTenure(outer);
+    if (group.members.length) {
+      const shift = shiftFor(outer.level);
+      const move = (level: number) => level + shift;
+      const titleFirst = orientation.get(group) ?? true;
+      const roles = group.members.map((member, n): Role => {
+        const inner = nodes[member.inner];
+        const innerTenure = nodeTenure(inner);
+        const header = headerOf(inner, move(inner.level));
+        const body = [
+          ...bodyWithout(inner, innerTenure.consumed),
+          ...subheadings(nodes, member.inner + 1, member.end, move),
+        ];
+        if (n === 0) {
+          const lead = [...bodyWithout(outer, own.consumed), ...subheadings(nodes, group.outer + 1, member.inner, move)];
+          header.unshift(...headerOf(outer, move(outer.level)), "", ...tidy(lead), "");
+        }
+        return {
+          title: titleFirst ? own.text : innerTenure.text,
+          org: titleFirst ? innerTenure.text : own.text,
+          dates: innerTenure.dates || own.dates,
+          body,
+          header,
+        };
+      });
+      const newest = roles.reduce((best, role) => (dateSortKey(role.dates) > dateSortKey(best) ? role.dates : best), roles[0].dates);
+      rendered.push({ dates: roles.every((role) => role.dates) ? newest : "", roles });
+      continue;
+    }
+    const split = splitCombinedHeading(own.text);
+    const level = Math.min(5, outerLevel + shiftFor(outerLevel));
+    if (split.org) {
+      const inner = Math.min(6, level + innerGap);
+      const header = conventionalRoleHeadings(level, split.title, split.org, own.dates, companyFirst, inner);
+      const wrapper = implicit ? "" : `${hashes(level - 1)} Experience\n`;
+      const probe = cvOutline(`# Name\n${wrapper}${header.join("\n")}`);
+      // Keep the single heading when the two halves could not be read back as a pair.
+      if (probe.sections[0]?.roles[0]?.paired) {
+        const body = [
+          ...bodyWithout(outer, own.consumed),
+          ...subheadings(nodes, group.outer + 1, group.end, (l) => inner + (l - outer.level)),
+        ];
+        rendered.push({ dates: own.dates, roles: [{ ...split, dates: own.dates, body, header }] });
+        continue;
+      }
+    }
+    const keep = own.consumed < 0 && own.dates ? headerOf(outer, level) : headerOf({ ...outer, title: own.text }, level);
+    const body = [
+      ...bodyWithout(outer, own.consumed),
+      ...subheadings(nodes, group.outer + 1, group.end, (l) => level + (l - outer.level)),
+    ];
+    rendered.push({ dates: own.dates, roles: [{ title: "", org: own.text, dates: own.dates, body, header: keep }] });
+  }
+  return rendered;
+}
+
+/** Turns a plain or bold "Professional Summary" line above the first role into a heading. */
+function promoteBoldSummary(nodes: Node[]) {
+  const stop = nodes.findIndex((node, i) => i > 0 && (sectionKind(node.title) === "experience" || nodeTenure(node).dates));
+  const known = nodes.slice(1).find((node) => sectionKind(node.title));
+  if (nodes.some((node) => isSummaryHeading(node.title)) || !known) return;
+  for (let i = 0; i < (stop === -1 ? nodes.length : stop); i++) {
+    const node = nodes[i];
+    const at = node.content.findIndex((line) => line.length <= 60 && isSummaryHeading(line));
+    if (at === -1 || (node.level && sectionKind(node.title))) continue;
+    const title = stripEmphasis(node.content[at]).replace(/:$/, "");
+    const content = node.content.splice(at).slice(1);
+    nodes.splice(i + 1, 0, { level: Math.min(known.level, node.level || 6), title, content, line: -1 });
+    return;
+  }
+}
+
 function extractHeader(lines: string[]) {
   const text = lines.join("\n");
   const plain = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
@@ -283,15 +409,20 @@ export function hasMarkdownHeadings(raw: string) {
 }
 
 /** Build a baseline from a CV that already uses Markdown headings. */
-export function buildFormattedBaseline(raw: string): BaselineResult | null {
+export function buildFormattedBaseline(raw: string, legacy = false): BaselineResult | null {
   if (!hasMarkdownHeadings(raw)) return null;
   const nodes = parseNodes(raw);
+  if (!legacy) promoteBoldSummary(nodes);
+  const kindOf = legacy ? legacySectionKind : sectionKind;
+  const holdsRole = (index: number, end = descendants(nodes, index)) =>
+    legacy ? hasRole(nodes, index, end) : containsDatedRole(nodes, index, end);
   const preamble = nodes[0].content.filter((line) => line.trim());
 
   let index = 1;
   let name = "";
   const header: string[] = [...preamble];
-  if (nodes[index] && !sectionKind(nodes[index].title) && !roleDates(nodes[index])) {
+  const firstIsDated = nodes[index] && (legacy ? roleDates(nodes[index]) : nodeTenure(nodes[index]).dates);
+  if (nodes[index] && !kindOf(nodes[index].title) && !firstIsDated) {
     name = stripEmphasis(nodes[index].title);
     header.push(...nodes[index].content);
     index++;
@@ -300,7 +431,7 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
   // A professional headline directly below the name belongs to the header.
   while (index < nodes.length) {
     const node = nodes[index];
-    if (sectionKind(node.title) || hasRole(nodes, index)) break;
+    if (kindOf(node.title) || holdsRole(index)) break;
     if (node.level <= (nodes[1]?.level || 1)) break;
     header.push("", `**${stripEmphasis(node.title)}**`, "", ...node.content);
     index++;
@@ -308,6 +439,8 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
 
   const sections: Section[] = [];
   let experience: Section | null = null;
+  const sourceGroups: RoleGroup[] = [];
+  let experienceLevel = 0;
   const getExperience = () => {
     if (!experience) {
       experience = { title: SECTION_EXPERIENCE, lines: [], roles: [], intro: [] };
@@ -318,8 +451,21 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
 
   while (index < nodes.length) {
     const node = nodes[index];
-    const kind = sectionKind(node.title);
+    const kind = kindOf(node.title);
     const end = descendants(nodes, index);
+
+    if (!legacy && (kind === "experience" || (!kind && holdsRole(index, end)))) {
+      const exp = getExperience();
+      if (kind === "experience") {
+        if (!experienceLevel) experienceLevel = node.level;
+        exp.intro!.push(...node.content);
+        sourceGroups.push(...roleGroups(nodes, index + 1, end, true, (skipped) => exp.intro!.push(...skipped.content)));
+      } else {
+        sourceGroups.push(...roleGroups(nodes, index, end, false, (skipped) => exp.intro!.push(...skipped.content)));
+      }
+      index = end;
+      continue;
+    }
 
     if (kind === "experience") {
       const exp = getExperience();
@@ -343,17 +489,19 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
       kind === "education"
         ? SECTION_EDUCATION
         : kind === "summary"
-          ? SECTION_SUMMARY
+          ? legacy
+            ? SECTION_SUMMARY
+            : stripEmphasis(node.title)
           : kind === "other"
             ? stripEmphasis(node.title)
             : node.title;
     const lines = [...node.content];
     for (let j = index + 1; j < end; j++) {
       const child = nodes[j];
-      const level = Math.min(6, 2 + child.level - node.level);
+      const level = legacy ? Math.min(6, 2 + child.level - node.level) : child.level - node.level;
       lines.push("", `${"#".repeat(level)} ${child.title}`, ...child.content);
     }
-    sections.push({ title, lines });
+    sections.push({ title, lines, kind });
     index = end;
   }
 
@@ -364,12 +512,37 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
   if (!name) name = "Candidate";
   const contact = extractHeader(header);
 
-  // Preserve the original order of roles at the same employer when their dates are equal.
-  const originalRoles = [...roles];
-  if (roles.length && roles.every((role) => role.dates)) {
-    roles.sort((a, b) => dateSortKey(b.dates) - dateSortKey(a.dates));
+  // Roles keep their source heading levels when the source separates role and company.
+  let sectionLevel = 2;
+  let implicit = false;
+  let groups: RenderedGroup[] = [];
+  let reordered = false;
+  if (legacy) {
+    // Preserve the original order of roles at the same employer when their dates are equal.
+    const originalRoles = [...roles];
+    if (roles.length && roles.every((role) => role.dates)) {
+      roles.sort((a, b) => dateSortKey(b.dates) - dateSortKey(a.dates));
+    }
+    reordered = roles.some((role, i) => role !== originalRoles[i]);
+  } else {
+    const pairs = sourceGroups.filter((group) => group.members.length);
+    if (pairs.length) {
+      const outer = Math.min(...sourceGroups.map((group) => nodes[group.outer].level));
+      if (experienceLevel) sectionLevel = Math.min(4, experienceLevel);
+      else if (outer > 1) sectionLevel = Math.min(4, outer - 1);
+      else {
+        implicit = sourceGroups.every((group) => nodes[group.outer].level === 1 && containsDatedRole(nodes, group.outer, group.end));
+        sectionLevel = 1;
+      }
+    }
+    groups = renderGroups(nodes, sourceGroups, sectionLevel, implicit);
+    const before = [...groups];
+    if (groups.length && groups.every((group) => group.dates)) {
+      groups.sort((a, b) => dateSortKey(b.dates) - dateSortKey(a.dates));
+    }
+    reordered = groups.some((group, i) => group !== before[i]);
+    roles.push(...groups.flatMap((group) => group.roles));
   }
-  const reordered = roles.some((role, i) => role !== originalRoles[i]);
 
   // Keep education after experience and skills, as in the existing baseline.
   const education = sections.filter((section) => section.title === SECTION_EDUCATION);
@@ -383,18 +556,25 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
   if (contact.contacts.length) out.push("", contact.contacts.join("  \n"));
 
   for (const section of ordered) {
-    out.push("", `## ${section.title}`);
+    if (!(implicit && section.roles)) out.push("", `${hashes(sectionLevel)} ${section.title}`);
     if (section.roles) {
       const intro = tidy(section.intro || []);
       if (intro.length) out.push("", ...intro);
       for (const role of section.roles) {
-        out.push("", role.title ? `### ${role.title} — ${role.org}` : `### ${role.org}`);
-        if (role.dates) out.push(role.dates);
+        if (role.header) {
+          out.push("", ...role.header);
+        } else {
+          out.push("", role.title ? `### ${role.title} — ${role.org}` : `### ${role.org}`);
+          if (role.dates) out.push(role.dates);
+        }
         const body = tidy(role.body);
         if (body.length) out.push("", ...body);
       }
     } else {
-      const body = tidy(section.lines);
+      const lines = legacy
+        ? section.lines
+        : section.lines.map((line) => line.replace(/^(#+) /, (_, depth: string) => `${hashes(sectionLevel + depth.length)} `));
+      const body = tidy(lines);
       if (body.length) out.push("", ...body);
     }
   }
@@ -451,8 +631,10 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
     });
   }
 
+  // Label roles exactly as the section reader will.
+  const readRoles = legacy ? [] : cvOutline(markdown).sections.flatMap((section) => section.roles);
   roles.forEach((role, i) => {
-    const label = roleLabel(role.title, role.org);
+    const label = (readRoles.length === roles.length && readRoles[i].label) || roleLabel(role.title, role.org);
     const body = role.body.join("\n");
     const metrics = new RegExp(FORMATTED_METRIC.source, "i").test(body);
     if (metrics) {
@@ -476,7 +658,7 @@ export function buildFormattedBaseline(raw: string): BaselineResult | null {
     }
   });
 
-  if (!sections.some((section) => section.title === SECTION_SUMMARY && section.lines.some((line) => line.trim()))) {
+  if (!sections.some((section) => section.kind === "summary" && section.lines.some((line) => line.trim()))) {
     questions.push({
       id: "q-summary",
       question:

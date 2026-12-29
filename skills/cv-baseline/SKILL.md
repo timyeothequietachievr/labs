@@ -50,6 +50,9 @@ Record the question. Leave the original fact in place until they answer.
 ## Format
 
 - Single column, simple headings, machine-readable text.
+- Keep the source CV's own summary heading, such as "Professional Summary" or "Career Profile".
+- When the source puts a role and its company on separate heading levels, keep both headings, their levels, their order, and the tenure where it was written.
+- When the source has no such structure, put the role on one heading and the company with its tenure one level below it: `### Role` then `#### Company (Mar 2021 - Present)`.
 - ATS baseline first. A designed human version is optional and out of scope unless asked.
 - Skills or competencies, then a concrete tools list. Education at the bottom.
 - Contact details and project URLs written in full for print. LinkedIn may stay a short label.

@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CvToolApp } from "@/components/cv-tool/CvToolApp";
 import { getCvSession, localTestAdminEmail } from "@/lib/cv-tool/auth";
-import { notionExportStatus } from "@/lib/cv-tool/notion-export";
 import type { CvReimport } from "@/lib/cv-tool/memory";
 
 async function localReimport(host: string | null): Promise<CvReimport | null> {
@@ -31,7 +30,6 @@ export default async function CvToolPage() {
   return (
     <CvToolApp
       email={session.email}
-      notionStatus={notionExportStatus()}
       reimport={await localReimport(host)}
     />
   );

@@ -1,3 +1,4 @@
+import { cvOutline, isSummaryHeading } from "./cv-structure";
 import type { ChangeBucket, ChangeItem, QuestionItem, RuleSource } from "./types";
 
 export const SECTION_CONTACT = "Contact details";
@@ -28,32 +29,16 @@ export type CvSection = { label: string; lines: string[] };
 
 export function cvSections(markdown: string): CvSection[] {
   const sections: CvSection[] = [];
-  let current: CvSection | null = null;
-  let inExperience = false;
-  for (const line of markdown.split("\n")) {
-    const h1 = line.match(/^#\s+(.+)$/);
-    const h2 = line.match(/^##\s+(.+)$/);
-    const h3 = line.match(/^###\s+(.+)$/);
-    if (h1) {
-      current = { label: SECTION_CONTACT, lines: [] };
-      sections.push(current);
-      inExperience = false;
-      continue;
+  const { lines, nameLine, headerEnd, sections: outline } = cvOutline(markdown);
+  if (nameLine >= 0) sections.push({ label: SECTION_CONTACT, lines: lines.slice(nameLine + 1, headerEnd) });
+  for (const section of outline) {
+    sections.push({ label: section.label, lines: lines.slice(section.start + (section.explicit ? 1 : 0), section.bodyEnd) });
+    for (const role of section.roles) {
+      const body = lines
+        .slice(role.start, role.end)
+        .filter((_, offset) => !role.headingLines.includes(role.start + offset));
+      sections.push({ label: role.label, lines: body });
     }
-    if (h2) {
-      const label = h2[1].trim();
-      inExperience = label.toLowerCase() === SECTION_EXPERIENCE.toLowerCase();
-      current = { label: inExperience ? SECTION_EXPERIENCE : label, lines: [] };
-      sections.push(current);
-      continue;
-    }
-    if (h3 && inExperience) {
-      const [title, org] = h3[1].split(/\s+—\s+/);
-      current = { label: org ? roleLabel(title.trim(), org.trim()) : title.trim(), lines: [] };
-      sections.push(current);
-      continue;
-    }
-    current?.lines.push(line);
   }
   return sections;
 }
@@ -61,11 +46,13 @@ export function cvSections(markdown: string): CvSection[] {
 /** Section labels in CV reading order. Summary always follows the contact details, even before a summary exists. */
 export function cvSectionOrder(markdown: string): string[] {
   const order: string[] = [];
-  for (const { label } of cvSections(markdown)) {
+  const labels = cvSections(markdown).map((section) => section.label);
+  const summary = labels.find((label) => isSummaryHeading(label)) || SECTION_SUMMARY;
+  for (const label of labels) {
     if (!order.includes(label)) order.push(label);
-    if (label === SECTION_CONTACT && !order.includes(SECTION_SUMMARY)) order.push(SECTION_SUMMARY);
+    if (label === SECTION_CONTACT && !order.includes(summary)) order.push(summary);
   }
-  if (!order.includes(SECTION_SUMMARY)) order.unshift(SECTION_SUMMARY);
+  if (!order.includes(summary)) order.unshift(summary);
   return order;
 }
 
@@ -138,7 +125,10 @@ export function groupChanges(markdown: string, changes: ChangeItem[], questions:
   const order = cvSectionOrder(markdown);
   const rank = (section: string) => {
     if (section === SECTION_WHOLE_CV) return Number.MAX_SAFE_INTEGER;
-    const index = order.indexOf(section);
+    let index = order.indexOf(section);
+    const clean = (value: string) => value.replace(/\*\*/g, "").toLowerCase();
+    if (index === -1) index = order.findIndex((label) => clean(label) === clean(section));
+    if (index === -1 && isSummaryHeading(section)) index = order.findIndex((label) => isSummaryHeading(label));
     return index === -1 ? order.length : index;
   };
   const sorted = [...groups.values()].sort((a, b) => rank(a.section) - rank(b.section));

@@ -1,5 +1,4 @@
 import {
-  roleLabel,
   SECTION_CONTACT,
   SECTION_EDUCATION,
   SECTION_EXPERIENCE,
@@ -7,6 +6,7 @@ import {
   SECTION_SUMMARY,
   SECTION_WHOLE_CV,
 } from "./change-groups";
+import { conventionalRoleHeadings, cvOutline, isSummaryHeading } from "./cv-structure";
 
 export type FocusItem = {
   id: string;
@@ -30,43 +30,45 @@ const METRIC =
 const DATE =
   /(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?\d{4}\s*[-–—]\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?\d{4}|present|current)/gi;
 
+function offsetOf(lines: string[], index: number) {
+  let offset = 0;
+  for (let i = 0; i < index; i++) offset += lines[i].length + 1;
+  return offset;
+}
+
 function blocksOf(markdown: string): Block[] {
   const blocks: Block[] = [];
-  let inExperience = false;
-  let offset = 0;
-  const lines = markdown.split("\n");
-  lines.forEach((raw, index) => {
-    const line = raw.replace(/\r$/, "");
-    const h1 = line.match(/^#\s+(.+)$/);
-    const h2 = line.match(/^##\s+(.+)$/);
-    const h3 = line.match(/^###\s+(.+)$/);
-    let label: string | null = null;
-    let level = 0;
-    if (h1) {
-      label = SECTION_CONTACT;
-      level = 1;
-      inExperience = false;
-    } else if (h2) {
-      const name = h2[1].trim();
-      inExperience = name.toLowerCase() === SECTION_EXPERIENCE.toLowerCase();
-      label = inExperience ? SECTION_EXPERIENCE : name;
-      level = 2;
-    } else if (h3 && inExperience) {
-      const [title, org] = h3[1].split(/\s+—\s+/);
-      label = org ? roleLabel(title.trim(), org.trim()) : title.trim();
-      level = 3;
-    } else if (index === 0) {
-      label = SECTION_CONTACT;
-      level = 1;
+  const { lines, nameLine, sections } = cvOutline(markdown);
+  const at = (index: number) => Math.min(markdown.length, offsetOf(lines, index));
+  if (nameLine <= 0) {
+    const end = sections.length ? at(sections[0].start) : markdown.length;
+    // An empty CV still has a contact block, as does text above the first section.
+    if (end > 0 || !sections.length) blocks.push({ label: SECTION_CONTACT, start: 0, end, level: 1 });
+  } else {
+    const start = at(nameLine);
+    blocks.push({ label: SECTION_CONTACT, start: 0, end: start, level: 1 });
+    blocks.push({ label: SECTION_CONTACT, start, end: at(sections[0]?.start ?? lines.length), level: 1 });
+  }
+  for (const section of sections) {
+    blocks.push({ label: section.label, start: at(section.start), end: at(section.bodyEnd), level: 2 });
+    for (const role of section.roles) {
+      blocks.push({ label: role.label, start: at(role.start), end: at(role.end), level: 3 });
     }
-    if (label !== null) {
-      const previous = blocks[blocks.length - 1];
-      if (previous) previous.end = offset;
-      blocks.push({ label, start: offset, end: markdown.length, level });
-    }
-    offset += raw.length + 1;
-  });
+  }
   return blocks;
+}
+
+/** Headings that name roles within a slice of the CV. */
+function roleHeadingsIn(markdown: string, target: SectionTarget) {
+  const { lines, sections } = cvOutline(markdown);
+  return sections
+    .flatMap((section) => section.roles)
+    .flatMap((role) => role.headingLines)
+    .filter((index) => {
+      const offset = offsetOf(lines, index);
+      return offset >= target.start && offset < target.end;
+    })
+    .map((index) => lines[index].replace(/^#+\s+/, "").replace(/\*\*/g, "").trim());
 }
 
 function same(a: string, b: string) {
@@ -91,8 +93,8 @@ export function locateSection(markdown: string, section: string, id = ""): Secti
 
   let index = blocks.findIndex((block) => block.label === section);
   if (index === -1) index = blocks.findIndex((block) => same(block.label, section));
-  if (index === -1 && same(section, SECTION_SUMMARY)) {
-    index = blocks.findIndex((block) => same(block.label, "Professional summary"));
+  if (index === -1 && isSummaryHeading(section)) {
+    index = blocks.findIndex((block) => block.level === 2 && isSummaryHeading(block.label));
   }
   if (index !== -1) {
     const block = blocks[index];
@@ -108,12 +110,10 @@ export function locateSection(markdown: string, section: string, id = ""): Secti
 
   if (same(section, SECTION_CONTACT)) {
     insert = 0;
-  } else if (same(section, SECTION_SUMMARY)) {
+  } else if (isSummaryHeading(section)) {
     insert = firstTop;
   } else if (same(section, SECTION_EXPERIENCE)) {
-    const next = top.find(
-      (block) => !same(block.label, SECTION_SUMMARY) && !same(block.label, "Professional summary"),
-    );
+    const next = top.find((block) => !isSummaryHeading(block.label));
     insert = next?.start ?? markdown.length;
   } else if (same(section, SECTION_EDUCATION)) {
     insert = markdown.length;
@@ -131,10 +131,14 @@ export function sectionDraft(markdown: string, target: SectionTarget): string {
   if (target.missing) {
     const standard = [SECTION_SUMMARY, SECTION_EXPERIENCE, SECTION_SKILLS, SECTION_EDUCATION];
     if (target.section === SECTION_CONTACT) return "";
-    if (standard.includes(target.section)) return `## ${target.section}\n\n`;
-    const [title, org] = target.section.split(", ");
-    if (org) return `### ${title} — ${org}\n\n`;
-    return `## ${target.section}\n\n`;
+    const { sectionLevel, roleLevel, companyFirst } = cvOutline(markdown);
+    const heading = "#".repeat(sectionLevel);
+    if (standard.includes(target.section)) return `${heading} ${target.section}\n\n`;
+    const [title, ...rest] = target.section.split(", ");
+    if (rest.length) {
+      return `${conventionalRoleHeadings(roleLevel, title, rest.join(", "), "", companyFirst).join("\n")}\n\n`;
+    }
+    return `${heading} ${target.section}\n\n`;
   }
   return markdown
     .slice(target.start, target.end)
@@ -177,8 +181,10 @@ export function locateEditedSection(
   const before = markdown.slice(0, target.start);
   const first = draft.replace(/\r/g, "").split("\n").find((line) => line.trim()) || "";
   const blocks = blocksOf(combined);
-  const at = blocks.find((block) => block.start >= before.length && combined.slice(block.start).startsWith(first));
-  if (at && /^#{1,3}\s/.test(first)) return { section: at.label };
+  const at = blocks
+    .filter((block) => block.start >= before.length && combined.slice(block.start).startsWith(first))
+    .sort((a, b) => a.start - b.start || (target.section === SECTION_EXPERIENCE ? a.level - b.level : b.level - a.level))[0];
+  if (at && /^#{1,6}\s/.test(first)) return { section: at.label };
   if (target.whole) return { section: SECTION_WHOLE_CV };
   return { section: target.section };
 }
@@ -224,13 +230,10 @@ export function focusTerms(markdown: string, target: SectionTarget, item: FocusI
   } else if (id === "c-order" || id.startsWith("c-dates")) {
     terms.push(...(text.match(DATE) || []));
     if (id.startsWith("c-dates") && !terms.length) {
-      const heading = lines.find((line) => line.startsWith("### "));
-      if (heading) terms.push(heading.slice(4));
+      terms.push(...roleHeadingsIn(markdown, target));
     }
   } else if (id === "q-role-count" || id === "j-structure") {
-    for (const line of lines) {
-      if (line.startsWith("### ")) terms.push(line.slice(4));
-    }
+    terms.push(...roleHeadingsIn(markdown, target));
     terms.push(...(text.match(DATE) || []));
   } else if (id.startsWith("c-dup")) {
     const counts = new Map<string, number>();
@@ -243,16 +246,15 @@ export function focusTerms(markdown: string, target: SectionTarget, item: FocusI
       if ((counts.get(content.toLowerCase()) || 0) > 1) terms.push(content);
     }
   } else if (id === "c-edu") {
-    const heading = lines.find((line) => line.startsWith("## "));
-    if (heading) terms.push(heading.slice(3));
+    const heading = lines.find((line) => /^#{1,6}\s/.test(line));
+    if (heading) terms.push(heading.replace(/^#+\s+/, ""));
   } else if (id.startsWith("q-metric-")) {
     // Point to the role's last bullet, where the user can add an outcome.
     const bullets = lines.filter((line) => /^[-•]\s+/.test(line));
     const last = bullets[bullets.length - 1];
     if (last) terms.push(last.replace(/^[-•]\s+/, ""));
     else {
-      const heading = lines.find((line) => line.startsWith("### "));
-      if (heading) terms.push(heading.slice(4));
+      terms.push(...roleHeadingsIn(markdown, target));
     }
   } else if (id === "q-fact") {
     terms.push(...(detail.match(/\d+(?:\.\d+)?%?\+?/g) || []));

@@ -2,6 +2,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
+import { cvOutline, splitTenure, stripEmphasis, type OutlineRole, type OutlineSection } from "./cv-structure";
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -231,19 +232,32 @@ class Layout {
   }
 }
 
+function roleText(line: string) {
+  const heading = line.replace(/^#+\s+/, "");
+  return splitTenure(heading)?.text || stripEmphasis(heading).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+}
+
 function renderMarkdown(markdown: string, layout: Layout) {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const outline = cvOutline(markdown.replace(/\r/g, ""));
+  const { lines, sectionLevel } = outline;
+  const sectionsAt = new Map<number, OutlineSection>(outline.sections.map((entry) => [entry.start, entry]));
+  const rolesAt = new Map<number, { role: OutlineRole; first: boolean }>();
+  for (const entry of outline.sections) {
+    for (const role of entry.roles) {
+      for (const line of role.headingLines) rolesAt.set(line, { role, first: line === role.start });
+    }
+  }
   let index = 0;
   let name = "";
 
   while (index < lines.length && !lines[index].trim()) index += 1;
-  if (lines[index]?.startsWith("# ")) {
+  if (index === outline.nameLine) {
     name = stripInline(lines[index].slice(2));
     index += 1;
   }
 
   const contact: string[] = [];
-  while (index < lines.length && !lines[index].startsWith("## ")) {
+  while (index < outline.headerEnd) {
     const line = lines[index].trim();
     if (line) contact.push(contactText(line));
     index += 1;
@@ -266,13 +280,15 @@ function renderMarkdown(markdown: string, layout: Layout) {
   };
 
   while (index < lines.length) {
+    const at = index;
     const raw = lines[index];
     const line = raw.trim();
     index += 1;
     if (!line) continue;
 
-    if (line.startsWith("## ")) {
-      section = stripInline(line.slice(3));
+    const opens = sectionsAt.get(at);
+    if (opens) {
+      section = opens.kind === "experience" ? "Experience" : stripInline(opens.heading);
       roleOpen = false;
       layout.gap(BODY_STEP);
       layout.drawWrapped(section.toUpperCase(), {
@@ -280,11 +296,25 @@ function renderMarkdown(markdown: string, layout: Layout) {
         bold: true,
         step: HEADING_STEP,
       });
+      if (opens.explicit) continue;
+    }
+
+    const entry = rolesAt.get(at);
+    if (entry?.role.paired) {
+      // Keep the baseline's order; the role is bold and the company is plain.
+      const heading = stripInline(line.replace(/^#+\s+/, ""));
+      if (entry.first) {
+        if (roleOpen) layout.gap(BODY_STEP);
+        layout.keepWithNext(BODY_STEP * 3);
+      }
+      const isTitle = roleText(line) === entry.role.title;
+      layout.drawWrapped(heading, { bold: isTitle });
+      roleOpen = true;
       continue;
     }
 
-    if (line.startsWith("### ")) {
-      const heading = line.slice(4).trim();
+    if (entry || (line.startsWith(`${"#".repeat(sectionLevel + 1)} `) && section.toLowerCase() !== "experience")) {
+      const heading = entry ? line.replace(/^#+\s+/, "").trim() : line.slice(sectionLevel + 2).trim();
       if (section.toLowerCase() === "experience") {
         const [title, org] = heading.split(/\s+[—–-]\s+/);
         if (roleOpen) layout.gap(BODY_STEP);
@@ -306,7 +336,7 @@ function renderMarkdown(markdown: string, layout: Layout) {
       continue;
     }
 
-    const subheading = line.match(/^#{4,6}\s+(.+)$/);
+    const subheading = line.match(/^#{1,6}\s+(.+)$/);
     if (subheading) {
       layout.keepWithNext(BODY_STEP * 2);
       layout.drawWrapped(stripInline(subheading[1]), { bold: true });
@@ -354,7 +384,8 @@ export async function markdownToPdf(markdown: string): Promise<Buffer> {
   const bold = await doc.embedFont(readFileSync(fontPath("RobotoCondensed-Bold.ttf")), {
     subset: false,
   });
-  const name = markdown.match(/^#\s+(.+)$/m)?.[1];
+  const { lines, nameLine } = cvOutline(markdown.replace(/\r/g, ""));
+  const name = nameLine >= 0 ? lines[nameLine].replace(/^#\s+/, "") : undefined;
   doc.setTitle(name ? `${stripInline(name)} CV` : "CV");
   doc.setCreator("Labs CV tool");
 

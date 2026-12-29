@@ -9,6 +9,7 @@ import {
 } from "./change-groups";
 import type { BaselineResult, ChangeItem, QuestionItem } from "./types";
 import { cleanExtractedText, dateSortKey, normalizeUrl } from "./text";
+import { conventionalRoleHeadings, cvOutline, headingKey, isSummaryHeading, titleLeaning } from "./cv-structure";
 import { buildFormattedBaseline } from "./formatted-baseline";
 
 type Role = {
@@ -58,8 +59,15 @@ function norm(line: string) {
   return line.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
 }
 
+/** Summary headings beyond "Summary" and "Professional summary" are recognised outside the legacy layout. */
+let extraSummaryHeadings = false;
+
+function summaryKey(key: string) {
+  return key === "summary" || key === "professional summary" || (extraSummaryHeadings && isSummaryHeading(key));
+}
+
 function isSection(line: string) {
-  return SECTION.has(norm(line));
+  return SECTION.has(norm(line)) || summaryKey(norm(line));
 }
 
 function isDateLine(line: string) {
@@ -216,8 +224,7 @@ function parseRoles(lines: string[]): Role[] {
       continue;
     }
     if (
-      key === "summary" ||
-      key === "professional summary" ||
+      summaryKey(key) ||
       key === "expertise" ||
       key.startsWith("expertise (cont") ||
       key === "education" ||
@@ -257,9 +264,13 @@ function parseRoles(lines: string[]): Role[] {
       k++;
     }
 
+    const swapped =
+      extraSummaryHeadings &&
+      Boolean(org && title !== org) &&
+      titleLeaning(org, title) > 0;
     roles.push({
-      org: org || title,
-      title: org && title !== org ? title : "",
+      org: swapped ? title : org || title,
+      title: swapped ? org : org && title !== org ? title : "",
       dates: line.replace(/^\(|\)$/g, "").trim(),
       body: reflow(body),
     });
@@ -384,9 +395,19 @@ export function markdownCvToSource(markdown: string): string {
   return out.join("\n");
 }
 
-export function buildBaseline(raw: string): BaselineResult {
-  const formatted = buildFormattedBaseline(raw);
+/** `legacy` rebuilds the earlier layout so baselines saved in it can be recognised and updated. */
+export function buildBaseline(raw: string, legacy = false): BaselineResult {
+  const formatted = buildFormattedBaseline(raw, legacy);
   if (formatted) return formatted;
+  extraSummaryHeadings = !legacy;
+  try {
+    return buildPlainBaseline(raw, legacy);
+  } finally {
+    extraSummaryHeadings = false;
+  }
+}
+
+function buildPlainBaseline(raw: string, legacy: boolean): BaselineResult {
   const source = markdownCvToSource(raw).trim();
   if (!source) {
     return {
@@ -458,7 +479,9 @@ export function buildBaseline(raw: string): BaselineResult {
   });
 
   const skills = skillBlocks(lines);
-  const summary = collectBlock(lines, ["summary", "professional summary"], (line) => isSection(line));
+  const summaryLine = lines.find((line) => summaryKey(norm(line))) || "";
+  const summaryHeading = legacy || !summaryLine || headingKey(summaryLine) === "summary" ? SECTION_SUMMARY : summaryLine;
+  const summary = collectBlock(lines, ["summary", "professional summary", ...(legacy ? [] : [norm(summaryLine)].filter(Boolean))], (line) => isSection(line));
 
   const out: string[] = [];
   out.push(`# ${name}`);
@@ -473,16 +496,20 @@ export function buildBaseline(raw: string): BaselineResult {
     contacts.site ? `Site: ${contacts.site}` : "",
   ].filter(Boolean);
   if (contactBits.length) out.push("", contactBits.join("  \n"));
-  if (summary.length) out.push("", "## Summary", "", ...summary.map((line) => boldMetrics(line)));
+  if (summary.length) out.push("", `## ${summaryHeading}`, "", ...summary.map((line) => boldMetrics(line)));
 
   if (roles.length) {
     out.push("", "## Experience");
     for (const role of roles) {
       // Change and question sections are matched to these headings by roleLabel.
-      const heading = role.title ? `### ${role.title} — ${role.org}` : `### ${role.org}`;
-      out.push("", heading, role.dates);
+      if (legacy) {
+        const heading = role.title ? `### ${role.title} — ${role.org}` : `### ${role.org}`;
+        out.push("", heading, role.dates);
+      } else {
+        out.push("", ...conventionalRoleHeadings(3, role.title, role.org, role.dates));
+      }
       const bullets = projectBullets(role.body);
-      if (bullets.length) out.push(...bullets);
+      if (bullets.length) out.push(...(!legacy && role.title ? ["", ...bullets] : bullets));
     }
   } else {
     out.push("", "## Experience", "", cleaned);
@@ -551,8 +578,12 @@ export function buildBaseline(raw: string): BaselineResult {
     });
   }
 
+  const readRoles = legacy ? [] : cvOutline(markdown).sections.flatMap((section) => section.roles);
+  const labelOf = (role: Role) =>
+    (readRoles.length === roles.length && readRoles[roles.indexOf(role)]?.label) || roleLabel(role.title, role.org);
+
   roles.forEach((role, index) => {
-    const section = roleLabel(role.title, role.org);
+    const section = labelOf(role);
     if (role.body.some((line) => isProjectStart(line))) {
       changes.push({
         id: `c-group-${index}`,
@@ -578,7 +609,7 @@ export function buildBaseline(raw: string): BaselineResult {
 
   for (const section of sections) {
     if (section.label === SECTION_CONTACT || section.label === SECTION_EXPERIENCE) continue;
-    if (roles.some((role) => roleLabel(role.title, role.org) === section.label)) continue;
+    if (roles.some((role) => labelOf(role) === section.label)) continue;
     if (!hasMetric(section.lines)) continue;
     changes.push({
       id: `c-bold-${section.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
@@ -651,7 +682,7 @@ export function buildBaseline(raw: string): BaselineResult {
 
   roles.forEach((role, index) => {
     if (roleHasMetric(role)) return;
-    const label = roleLabel(role.title, role.org);
+    const label = labelOf(role);
     questions.push({
       id: `q-metric-${index}`,
       question: `${label}: what impact, scale, or outcome can you confirm for this role? The source does not state a number, so the baseline does not add one.`,

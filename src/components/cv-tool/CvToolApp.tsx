@@ -6,6 +6,7 @@ import { ChangesFilterControl, ChangesList, useChangeGroups } from "@/components
 import { JdReview } from "@/components/cv-tool/JdReview";
 import { CvLoader } from "@/components/cv-tool/CvLoader";
 import { CvCompareModal } from "@/components/cv-tool/CvCompareModal";
+import { CvExportButton } from "@/components/cv-tool/CvExportButton";
 import { KeywordPill, PriorityTitle } from "@/components/cv-tool/JdKeywordText";
 import {
   boldKeywordsInMarkdown,
@@ -37,6 +38,7 @@ import {
   type CvToolMemory,
 } from "@/lib/cv-tool/memory";
 import type { ChangesFilter } from "@/lib/cv-tool/change-groups";
+import { BASELINE_LAYOUT, migrateSavedCvs } from "@/lib/cv-tool/baseline-migration";
 import { reviewBaseline, reviewFingerprint } from "@/lib/cv-tool/review";
 import type {
   BaselineResult,
@@ -53,11 +55,6 @@ type ReviewedVersion = "baseline" | "tailored";
 const VERSION_LABEL: Record<ReviewedVersion, string> = {
   baseline: "CV: Baseline edits",
   tailored: "CV: Tailored to JD",
-};
-
-type ExportStatus = {
-  wired: boolean;
-  message: string;
 };
 
 function PaneToggle({
@@ -114,11 +111,9 @@ function EditIcon() {
 
 export function CvToolApp({
   email,
-  notionStatus,
   reimport = null,
 }: {
   email: string;
-  notionStatus: ExportStatus;
   reimport?: CvReimport | null;
 }) {
   const [jdUrl, setJdUrl] = useState(
@@ -135,7 +130,7 @@ export function CvToolApp({
   const [rejected, setRejected] = useState<string[]>([]);
   const [tailorMeta, setTailorMeta] = useState<TailorResult | null>(null);
   const [status, setStatus] = useState("");
-  const [exportFormat, setExportFormat] = useState("notion");
+  const [exporting, setExporting] = useState<ReviewedVersion | null>(null);
   const [busy, setBusy] = useState(false);
   const [memoryReady, setMemoryReady] = useState(false);
   const [keywords, setKeywords] = useState<CvKeyword[]>([]);
@@ -171,7 +166,17 @@ export function CvToolApp({
     reviewedVersion === "tailored" && tailored ? tailored.markdown : afterMarkdown;
 
   useLayoutEffect(() => {
-    const saved = readCvToolMemory();
+    const stored = readCvToolMemory();
+    const saved = stored ? migrateSavedCvs(stored) : null;
+    if (stored && saved && (saved.after !== stored.after || saved.tailored?.markdown !== stored.tailored?.markdown)) {
+      try {
+        const backup = window.localStorage.getItem(CV_TOOL_MEMORY_KEY);
+        if (backup) window.localStorage.setItem(`labs.cv-tool.memory.backup.layout-${BASELINE_LAYOUT}`, backup);
+      } catch {
+        // The update only rewrites headings, so a full store does not block it.
+      }
+      setStatus("Updated this CV's summary, role and company headings to match CV: Original. Your edits were kept.");
+    }
     if (saved) {
       setJdUrl(saved.jdUrl);
       setCvNotionUrl(saved.cvNotionUrl || "");
@@ -184,7 +189,6 @@ export function CvToolApp({
       setQuestions(saved.questions);
       setRejected(saved.rejected);
       setTailorMeta(saved.tailorMeta);
-      setExportFormat(saved.exportFormat);
       setKeywords(saved.keywords);
       setHighlights(saved.highlights);
       setDismissed(saved.dismissed);
@@ -234,7 +238,6 @@ export function CvToolApp({
       questions,
       rejected,
       tailorMeta,
-      exportFormat,
       keywords,
       highlights,
       dismissed,
@@ -245,6 +248,7 @@ export function CvToolApp({
       tailored,
       baselineReviewed,
       baselineConfirmed,
+      baselineLayout: BASELINE_LAYOUT,
     });
   }, [
     memoryReady,
@@ -259,7 +263,6 @@ export function CvToolApp({
     questions,
     rejected,
     tailorMeta,
-    exportFormat,
     keywords,
     highlights,
     dismissed,
@@ -699,48 +702,40 @@ export function CvToolApp({
     }
   }
 
-  async function runExport() {
-    const markdown = reviewedMarkdown || baseline;
-    if (!markdown) {
-      setStatus("Run the baseline before exporting.");
-      return;
-    }
+  async function exportPdf(version: ReviewedVersion) {
+    const markdown = version === "tailored" ? tailored?.markdown || "" : afterMarkdown;
+    if (!markdown.trim()) return;
+    const label = VERSION_LABEL[version];
     setBusy(true);
+    setExporting(version);
     setStatus("");
     try {
       const res = await fetch("/api/cv-tool/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          format: exportFormat,
+          format: "pdf",
           markdown,
-          title: reviewedVersion === "tailored" ? "CV tailored to JD" : "CV baseline",
+          title: version === "tailored" ? "CV tailored to JD" : "CV baseline",
         }),
       });
-      if (exportFormat === "markdown" || exportFormat === "pdf") {
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          setStatus(data.message || "Export failed.");
-          return;
-        }
-        const blob = await res.blob();
-        const href = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = href;
-        const fileName = reviewedVersion === "tailored" ? "cv-tailored" : "cv-baseline";
-        link.download = exportFormat === "pdf" ? `${fileName}.pdf` : `${fileName}.md`;
-        link.click();
-        URL.revokeObjectURL(href);
-        setStatus(
-          exportFormat === "pdf"
-            ? "Downloaded the CV PDF."
-            : "Downloaded Markdown.",
-        );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setStatus(data.message || data.error || `Could not export ${label} as a PDF.`);
         return;
       }
-      const data = await res.json();
-      setStatus(data.message || "Export did not complete.");
+      const blob = await res.blob();
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = `cv-${version}.pdf`;
+      link.click();
+      URL.revokeObjectURL(href);
+      setStatus(`Downloaded ${label} as a PDF.`);
+    } catch {
+      setStatus(`Could not export ${label} as a PDF. Try again.`);
     } finally {
+      setExporting(null);
       setBusy(false);
     }
   }
@@ -1055,26 +1050,6 @@ export function CvToolApp({
             >
               Load sample JD
             </button>
-            <label className="flex items-center gap-2 text-sm">
-              Export
-              <select
-                className="h-9 rounded-[4px] border border-paper-200 bg-white px-2"
-                value={exportFormat}
-                onChange={(event) => setExportFormat(event.target.value)}
-              >
-                <option value="notion">Notion career page</option>
-                <option value="pdf">PDF</option>
-                <option value="markdown">Markdown</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
-              onClick={runExport}
-              disabled={busy}
-            >
-              Export
-            </button>
             <button
               type="button"
               className="h-9 rounded-[4px] border border-charcoal px-3 text-sm font-semibold"
@@ -1094,7 +1069,7 @@ export function CvToolApp({
             "Baseline first. Tailor is optional and starts from the baseline. Missing facts stay questions."}
         </p>
         <p className="mt-1 text-xs text-warm-500">
-          Notion: {notionStatus.message} PDF download uses the ATS resume layout. Google Docs is not offered. Edits stay in this browser after reload.
+          PDF download uses the ATS resume layout. Google Docs is not offered. Edits stay in this browser after reload.
         </p>
       </header>
 
@@ -1380,6 +1355,12 @@ export function CvToolApp({
                       Compare...
                     </button>
                   ) : null}
+                  <CvExportButton
+                    label={label}
+                    disabled={!markdown.trim() || (busy && exporting !== version)}
+                    exporting={exporting === version}
+                    onExportPdf={() => void exportPdf(version)}
+                  />
                   <button
                     type="button"
                     className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-warm-500 hover:bg-white hover:text-charcoal disabled:opacity-40"

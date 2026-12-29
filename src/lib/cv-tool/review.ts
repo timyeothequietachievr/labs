@@ -6,6 +6,7 @@ import {
   SECTION_SUMMARY,
   SECTION_WHOLE_CV,
 } from "./change-groups";
+import { cvOutline, dateLine, isSummaryHeading } from "./cv-structure";
 import { phrases, tailorBaseline } from "./tailor";
 import { dateSortKey, escapeRegExp } from "./text";
 import type {
@@ -16,8 +17,6 @@ import type {
   TailorResult,
 } from "./types";
 
-const DATE_LINE =
-  /^\(?\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{4})\s*[-–—]\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{4}|present|current)\s*\)?$/i;
 const METRIC =
   /(\d+(?:\.\d+)?%|\d+\+|\$\d[\d,.]*\+?|\b\d+\s+to\s+\d+\b|\b\d+\s+(?:designers?|direct reports|government agencies|UXers)\b)/gi;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
@@ -51,45 +50,19 @@ function check(id: string, section: string, label: string, detail: string): Chan
   return { id, label, detail, source: "tim", section, bucket: "check" };
 }
 
-type Role = { label: string; heading: string; dates: string; body: string[] };
+type Role = { label: string; heading: string; dates: string; body: string[]; split: boolean; paired: boolean };
 
 function savedRoles(markdown: string): Role[] {
-  const roles: Role[] = [];
-  let inExperience = false;
-  let current: Role | null = null;
-  for (const raw of markdown.replace(/\r/g, "").split("\n")) {
-    const line = raw.trim();
-    if (/^##\s+/.test(line)) {
-      inExperience = line.replace(/^##\s+/, "").toLowerCase() === "experience";
-      current = null;
-      continue;
-    }
-    if (/^#\s+/.test(line)) {
-      inExperience = false;
-      current = null;
-      continue;
-    }
-    if (inExperience && /^###\s+/.test(line)) {
-      const heading = plain(line.replace(/^###\s+/, ""));
-      const [title, org] = heading.split(/\s+—\s+/);
-      current = {
-        label: org ? `${title.trim()}, ${org.trim()}` : title.trim(),
-        heading,
-        dates: "",
-        body: [],
-      };
-      roles.push(current);
-      continue;
-    }
-    if (current && line) {
-      if (!current.dates && !current.body.length && DATE_LINE.test(plain(line))) {
-        current.dates = plain(line);
-      } else {
-        current.body.push(line);
-      }
-    }
-  }
-  return roles;
+  return cvOutline(markdown.replace(/\r/g, "")).sections.flatMap((section) =>
+    section.roles.map((role) => ({
+      label: role.label,
+      heading: plain(role.title ? `${role.title} — ${role.org}` : role.org),
+      dates: role.dates,
+      body: role.body.map((line) => line.trim()).filter(Boolean),
+      split: role.split,
+      paired: role.paired,
+    })),
+  );
 }
 
 function sectionContent(markdown: string, section?: string) {
@@ -139,19 +112,19 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
   const sections = cvSections(text);
   const roles = savedRoles(text);
   const first = lines.find(Boolean) || "";
-  const headings = lines.filter((line) => /^##\s+/.test(line)).map((line) => line.replace(/^##\s+/, ""));
+  const outline = cvOutline(text);
+  const headings = outline.sections.map((section) => section.label);
 
   const structure: string[] = [];
   if (!/^#\s+\S/.test(first)) structure.push("Start the CV with the person's name as a # heading.");
-  if (!headings.some((heading) => heading.toLowerCase() === "experience")) {
-    structure.push('Add an "## Experience" heading.');
+  if (!outline.sections.some((section) => section.kind === "experience")) {
+    structure.push(`Add an "${"#".repeat(outline.sectionLevel)} Experience" heading.`);
   }
   if (lines.some((line) => /^\|.*\|$/.test(line))) {
     structure.push("Turn the table into simple headings and bullets.");
   }
 
-  const headerEnd = lines.findIndex((line) => /^##\s+/.test(line));
-  const header = (headerEnd === -1 ? lines : lines.slice(0, headerEnd)).join("\n");
+  const header = lines.slice(0, outline.headerEnd).join("\n");
   const contactPlain = plain(header);
   const email = contactPlain.match(EMAIL)?.[0] || "";
   const phoneMatch = contactPlain.match(PHONE);
@@ -201,12 +174,12 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
           `c-dates-${slug(role.label)}`,
           role.label,
           "Add the dates for this role",
-          `Put the dates for ${role.label} on the line directly under its heading, for example Mar 2021 - Present. Use only dates you can confirm.`,
+          `Put the dates for ${role.label} ${role.paired ? "at the end of its second heading, for example (Mar 2021 - Present)" : "on the line directly under its heading, for example Mar 2021 - Present"}. Use only dates you can confirm.`,
         ),
       );
     }
     const ungrouped = role.body.filter((line) => {
-      if (/^#{4,6}\s+/.test(line)) return false;
+      if (/^#{1,6}\s+/.test(line)) return false;
       const content = plain(line).replace(/^[-•]\s*/, "");
       const project = content.match(/^([^:]{2,70}):\s+\S/);
       if (!project || /https?/i.test(project[1])) return false;
@@ -223,7 +196,7 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
       );
     }
     const notBullets = role.body.filter(
-      (line) => !/^[-•]\s+/.test(line) && !/^#{4,6}\s+/.test(line) && !/^\d+[.)]\s+/.test(line),
+      (line) => !/^[-•]\s+/.test(line) && !/^#{1,6}\s+/.test(line) && !/^\d+[.)]\s+/.test(line),
     );
     if (notBullets.length) {
       structure.push(`Turn the plain lines under ${role.label} into bullets.`);
@@ -234,7 +207,7 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
     if (section.label === SECTION_CONTACT) continue;
     const missing: string[] = [];
     for (const line of section.lines) {
-      if (DATE_LINE.test(plain(line).trim())) continue;
+      if (dateLine(line)) continue;
       const matches = unbolded(line).match(METRIC) || [];
       missing.push(...matches);
     }
@@ -314,7 +287,7 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
   }
 
   const summary = sections
-    .filter((section) => ["summary", "professional summary"].includes(section.label.toLowerCase()))
+    .filter((section) => isSummaryHeading(section.label))
     .some((section) => section.lines.some((line) => line.trim()));
   if (!summary) {
     questions.push({
@@ -367,7 +340,7 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
   }
   const clearlySplit =
     roles.length > 0 &&
-    roles.every((role) => Boolean(role.dates && /\s+—\s+/.test(role.heading)));
+    roles.every((role) => Boolean(role.dates && role.split));
   if (roles.length < 8 && !clearlySplit) {
     questions.push({
       id: "q-role-count",

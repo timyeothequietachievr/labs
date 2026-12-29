@@ -32,7 +32,6 @@ export type CvToolMemory = {
   questions: QuestionItem[];
   rejected: string[];
   tailorMeta: TailorResult | null;
-  exportFormat: string;
   keywords: CvKeyword[];
   highlights: CvKeyword[];
   dismissed: string[];
@@ -44,6 +43,7 @@ export type CvToolMemory = {
   baselineReviewed: boolean;
   baselineConfirmed: ConfirmedReview[];
   legacyTailored?: boolean;
+  baselineLayout?: number;
 };
 
 function isMode(value: unknown): value is CvToolMemory["mode"] {
@@ -69,7 +69,6 @@ export function readCvToolMemory(): CvToolMemory | null {
       questions: Array.isArray(parsed.questions) ? parsed.questions : [],
       rejected: Array.isArray(parsed.rejected) ? parsed.rejected : [],
       tailorMeta: parsed.tailorMeta ?? null,
-      exportFormat: typeof parsed.exportFormat === "string" ? parsed.exportFormat : "notion",
       keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
       highlights: Array.isArray(parsed.highlights) ? parsed.highlights : [],
       dismissed: Array.isArray(parsed.dismissed) ? parsed.dismissed : [],
@@ -102,6 +101,7 @@ export function readCvToolMemory(): CvToolMemory | null {
             : null,
       baselineReviewed: parsed.baselineReviewed === true,
       baselineConfirmed: Array.isArray(parsed.baselineConfirmed) ? parsed.baselineConfirmed : [],
+      baselineLayout: typeof parsed.baselineLayout === "number" ? parsed.baselineLayout : undefined,
       legacyTailored: parsed.tailored === undefined && parsed.mode === "tailored",
     };
   } catch {
