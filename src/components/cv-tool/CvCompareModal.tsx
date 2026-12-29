@@ -19,9 +19,9 @@ const MOVED = "rounded-[2px] bg-[#e8e3f5] text-charcoal";
 function Line({ kind, marker, children }: { kind: CompareKind; marker?: string; children: ReactNode }) {
   switch (kind) {
     case "h1":
-      return <h1 className="mb-3 font-display text-[28px] leading-tight text-charcoal">{children}</h1>;
+      return <h1 className="mb-3 font-display text-[28px] font-bold leading-tight text-charcoal">{children}</h1>;
     case "h2":
-      return <h2 className="mb-2 mt-6 font-display text-xl text-ink">{children}</h2>;
+      return <h2 className="mb-2 mt-6 font-display text-xl font-bold text-ink">{children}</h2>;
     case "h3":
       return <h3 className="mb-1 mt-4 font-reading text-[16px] font-bold text-charcoal">{children}</h3>;
     case "h4":

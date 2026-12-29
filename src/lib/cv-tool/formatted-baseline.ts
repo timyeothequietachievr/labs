@@ -20,6 +20,7 @@ import {
   type HeadingNode,
   type RoleGroup,
 } from "./cv-structure";
+import { boldSource, carryBold, cutKeepingBold, hasBold, isBoldAt, removeBold, tidyContactLine } from "./inline-emphasis";
 import { dateSortKey, normalizeUrl } from "./text";
 import type { BaselineResult, ChangeItem, QuestionItem } from "./types";
 
@@ -142,6 +143,16 @@ function isList(line: string) {
   return /^\s*(?:[-*+•]|\d+[.)])\s+/.test(line);
 }
 
+/** True only while rebuilding earlier output, which added its own bold, to recognise saved baselines. */
+let earlierBold = false;
+
+/** Gives plain text rebuilt from a source line the bold that line had. */
+function keepBold(text: string, source: string) {
+  if (earlierBold || !text || !source.includes("**")) return text;
+  const read = boldSource(source);
+  return hasBold(read) ? carryBold(text, { source: read, cursor: 0 }) : text;
+}
+
 function tidy(lines: string[]): string[] {
   const out: string[] = [];
   const normalized = lines.map((raw) => raw.replace(/^(\s*)[*+•]\s+/, "$1- ").replace(/\s+$/, ""));
@@ -160,7 +171,7 @@ function tidy(lines: string[]): string[] {
       const bothTable = previous.trim().startsWith("|") && line.trim().startsWith("|");
       if (!bothList && !bothTable) out.push("");
     }
-    out.push(boldUnformattedMetrics(line));
+    out.push(earlierBold ? boldUnformattedMetrics(line) : line);
   }
   while (out.length && !out[out.length - 1]) out.pop();
   return out;
@@ -316,11 +327,17 @@ function renderGroups(nodes: Node[], groups: RoleGroup[], sectionLevel: number, 
           ...bodyWithout(outer, own.consumed),
           ...subheadings(nodes, group.outer + 1, group.end, (l) => inner + (l - outer.level)),
         ];
-        rendered.push({ dates: own.dates, roles: [{ ...split, dates: own.dates, body, header }] });
+        const source = own.consumed >= 0 ? `${outer.title}\n${outer.content[own.consumed]}` : outer.title;
+        // Each heading is rebuilt separately, so keep both the title and the company with their source bold.
+        const title = keepBold(split.title, outer.title);
+        const org = keepBold(split.org, outer.title);
+        const dates = keepBold(own.dates, source);
+        const marked = conventionalRoleHeadings(level, title, org, dates, companyFirst, inner);
+        rendered.push({ dates: own.dates, roles: [{ ...split, dates: own.dates, body, header: marked }] });
         continue;
       }
     }
-    const keep = own.consumed < 0 && own.dates ? headerOf(outer, level) : headerOf({ ...outer, title: own.text }, level);
+    const keep = own.consumed < 0 && own.dates ? headerOf(outer, level) : headerOf({ ...outer, title: keepBold(own.text, outer.title) }, level);
     const body = [
       ...bodyWithout(outer, own.consumed),
       ...subheadings(nodes, group.outer + 1, group.end, (l) => level + (l - outer.level)),
@@ -339,7 +356,7 @@ function promoteBoldSummary(nodes: Node[]) {
     const node = nodes[i];
     const at = node.content.findIndex((line) => line.length <= 60 && isSummaryHeading(line));
     if (at === -1 || (node.level && sectionKind(node.title))) continue;
-    const title = stripEmphasis(node.content[at]).replace(/:$/, "");
+    const title = keepBold(stripEmphasis(node.content[at]).replace(/:$/, ""), node.content[at]);
     const content = node.content.splice(at).slice(1);
     nodes.splice(i + 1, 0, { level: Math.min(known.level, node.level || 6), title, content, line: -1 });
     return;
@@ -348,19 +365,22 @@ function promoteBoldSummary(nodes: Node[]) {
 
 function extractHeader(lines: string[]) {
   const text = lines.join("\n");
-  const plain = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
+  const plain = (earlierBold ? text : removeBold(text)).replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
   const email = plain.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phoneMatch = plain.match(
     /(?:\+\d[\d\s().-]{7,}\d|(?:^|[\s|:,])(0\d(?:[\s.-]?\d){8,9}))(?=$|[\s|,.;])/,
   );
   const phone = phoneMatch ? (phoneMatch[1] || phoneMatch[0]).replace(/\s+/g, " ").trim() : "";
+  const marked = (value: string, source = value) => (!earlierBold && isBoldAt(text, source) ? `**${value}**` : value);
 
   const urls: string[] = [];
+  const boldUrls = new Set<string>();
   const urlPattern =
     /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s)|<>]+|(?<![@\w/])www\.[^\s)|<>]+/gi;
-  for (const match of text.matchAll(urlPattern)) {
+  for (const match of (earlierBold ? text : removeBold(text)).matchAll(urlPattern)) {
     const url = normalizeUrl(match[2] || match[0]);
     if (!urls.includes(url)) urls.push(url);
+    if (!earlierBold && isBoldAt(text, (match[2] || match[0]).replace(/[),.;]+$/, ""))) boldUrls.add(url);
   }
 
   const remaining: string[] = [];
@@ -369,13 +389,21 @@ function extractHeader(lines: string[]) {
       remaining.push(line);
       continue;
     }
-    let rest = line.replace(urlPattern, "");
+    const keepsBold = !earlierBold && line.includes("**");
+    const cut = (value: string, needle: string | RegExp) =>
+      keepsBold ? cutKeepingBold(value, needle) : value.replace(needle, "");
+    let rest = cut(line, urlPattern);
     if (/^\s*Portfolio:\s*\(password protected in the source CV\)\s*$/i.test(rest)) continue;
     if (email) {
-      rest = rest.replace(new RegExp(`\\[?${email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]?\\(mailto:[^)]+\\)`, "gi"), "");
-      rest = rest.split(email).join("");
+      rest = cut(rest, new RegExp(`\\[?${email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]?\\(mailto:[^)]+\\)`, "gi"));
+      rest = keepsBold ? cut(rest, email) : rest.split(email).join("");
     }
-    if (phone) rest = rest.split(phone).join("");
+    if (phone) rest = keepsBold ? cut(rest, phone) : rest.split(phone).join("");
+    if (keepsBold) {
+      rest = tidyContactLine(cut(rest, /(?:^|(?<=[|\s]))\s*(?:Email|Phone|LinkedIn|Portfolio|Writing|Site|Website|Web):\s*(?=$|\|)/gi));
+      if (rest) remaining.push(rest);
+      continue;
+    }
     rest = rest
       .replace(/(?:^|[|\s])(?:Email|Phone|LinkedIn|Portfolio|Writing|Site|Website|Web):\s*(?=$|\|)/gi, " ")
       .replace(/\*\*\s*\*\*/g, "")
@@ -386,8 +414,8 @@ function extractHeader(lines: string[]) {
   }
 
   const contacts: string[] = [];
-  if (phone) contacts.push(`Phone: ${phone}`);
-  if (email) contacts.push(`Email: ${email}`);
+  if (phone) contacts.push(`Phone: ${marked(phone)}`);
+  if (email) contacts.push(`Email: ${marked(email)}`);
   for (const url of urls) {
     const label = /linkedin\.com/i.test(url)
       ? "LinkedIn"
@@ -399,7 +427,7 @@ function extractHeader(lines: string[]) {
     const protectedPortfolio =
       label === "Portfolio" &&
       lines.some((line) => line.includes(url) && line.includes("(password protected in the source CV)"));
-    contacts.push(`${label}: ${url}${protectedPortfolio ? " (password protected in the source CV)" : ""}`);
+    contacts.push(`${label}: ${boldUrls.has(url) ? `**${url}**` : url}${protectedPortfolio ? " (password protected in the source CV)" : ""}`);
   }
   return { email, phone, contacts, remaining };
 }
@@ -408,9 +436,21 @@ export function hasMarkdownHeadings(raw: string) {
   return (raw.match(/^#{1,6}\s+\S/gm) || []).length >= 2;
 }
 
-/** Build a baseline from a CV that already uses Markdown headings. */
-export function buildFormattedBaseline(raw: string, legacy = false): BaselineResult | null {
+/**
+ * Build a baseline from a CV that already uses Markdown headings.
+ * `addBold` reproduces the earlier output that bolded metrics, for recognising saved baselines.
+ */
+export function buildFormattedBaseline(raw: string, legacy = false, addBold = legacy): BaselineResult | null {
   if (!hasMarkdownHeadings(raw)) return null;
+  earlierBold = addBold;
+  try {
+    return formatBaseline(raw, legacy);
+  } finally {
+    earlierBold = false;
+  }
+}
+
+function formatBaseline(raw: string, legacy: boolean): BaselineResult {
   const nodes = parseNodes(raw);
   if (!legacy) promoteBoldSummary(nodes);
   const kindOf = legacy ? legacySectionKind : sectionKind;
@@ -423,7 +463,7 @@ export function buildFormattedBaseline(raw: string, legacy = false): BaselineRes
   const header: string[] = [...preamble];
   const firstIsDated = nodes[index] && (legacy ? roleDates(nodes[index]) : nodeTenure(nodes[index]).dates);
   if (nodes[index] && !kindOf(nodes[index].title) && !firstIsDated) {
-    name = stripEmphasis(nodes[index].title);
+    name = keepBold(stripEmphasis(nodes[index].title), nodes[index].title);
     header.push(...nodes[index].content);
     index++;
   }
@@ -433,7 +473,7 @@ export function buildFormattedBaseline(raw: string, legacy = false): BaselineRes
     const node = nodes[index];
     if (kindOf(node.title) || holdsRole(index)) break;
     if (node.level <= (nodes[1]?.level || 1)) break;
-    header.push("", `**${stripEmphasis(node.title)}**`, "", ...node.content);
+    header.push("", earlierBold ? `**${stripEmphasis(node.title)}**` : node.title, "", ...node.content);
     index++;
   }
 
@@ -457,7 +497,10 @@ export function buildFormattedBaseline(raw: string, legacy = false): BaselineRes
     if (!legacy && (kind === "experience" || (!kind && holdsRole(index, end)))) {
       const exp = getExperience();
       if (kind === "experience") {
-        if (!experienceLevel) experienceLevel = node.level;
+        if (!experienceLevel) {
+          experienceLevel = node.level;
+          exp.title = keepBold(SECTION_EXPERIENCE, node.title);
+        }
         exp.intro!.push(...node.content);
         sourceGroups.push(...roleGroups(nodes, index + 1, end, true, (skipped) => exp.intro!.push(...skipped.content)));
       } else {
@@ -487,13 +530,13 @@ export function buildFormattedBaseline(raw: string, legacy = false): BaselineRes
 
     const title =
       kind === "education"
-        ? SECTION_EDUCATION
+        ? keepBold(SECTION_EDUCATION, node.title)
         : kind === "summary"
           ? legacy
             ? SECTION_SUMMARY
-            : stripEmphasis(node.title)
+            : keepBold(stripEmphasis(node.title), node.title)
           : kind === "other"
-            ? stripEmphasis(node.title)
+            ? keepBold(stripEmphasis(node.title), node.title)
             : node.title;
     const lines = [...node.content];
     for (let j = index + 1; j < end; j++) {
@@ -545,10 +588,10 @@ export function buildFormattedBaseline(raw: string, legacy = false): BaselineRes
   }
 
   // Keep education after experience and skills, as in the existing baseline.
-  const education = sections.filter((section) => section.title === SECTION_EDUCATION);
-  const ordered = [...sections.filter((section) => section.title !== SECTION_EDUCATION), ...education];
+  const education = sections.filter((section) => section.kind === "education");
+  const ordered = [...sections.filter((section) => section.kind !== "education"), ...education];
   const movedEducation =
-    education.length > 0 && sections[sections.length - 1]?.title !== SECTION_EDUCATION;
+    education.length > 0 && sections[sections.length - 1]?.kind !== "education";
 
   const out: string[] = [`# ${name}`];
   const headerRest = tidy(contact.remaining);
@@ -638,7 +681,7 @@ export function buildFormattedBaseline(raw: string, legacy = false): BaselineRes
     const body = role.body.join("\n");
     const metrics = new RegExp(FORMATTED_METRIC.source, "i").test(body);
     if (metrics) {
-      if (role.body.some((line) => boldUnformattedMetrics(line) !== line)) {
+      if (earlierBold && role.body.some((line) => boldUnformattedMetrics(line) !== line)) {
         changes.push({
           id: `c-bold-${i}`,
           label: "Bolded metrics already in the source",

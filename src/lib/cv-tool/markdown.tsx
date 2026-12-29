@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CV_HEADING_WEIGHT, parseInline } from "./cv-inline";
 
 type Range = { start: number; end: number };
 
@@ -43,45 +44,6 @@ function marked(text: string, ranges: Range[], offset: number, highlightClass: s
   if (!nodes.length) return text;
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
-}
-
-type InlinePart = {
-  text: string;
-  bold?: boolean;
-  italic?: boolean;
-  strike?: boolean;
-  underline?: boolean;
-  code?: boolean;
-  href?: string;
-};
-
-function parseInline(text: string, style: Omit<InlinePart, "text"> = {}): InlinePart[] {
-  const out: InlinePart[] = [];
-  const pattern =
-    /(\*\*[^*]+(?:\*(?!\*)[^*]*)*\*\*|~~[^~]+~~|`[^`]+`|<u>.*?<\/u>|\[[^\]\n]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|(?<![\p{L}\p{N}_])_[^_\n]+_(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}*])\*[^*\n]+\*(?![\p{L}\p{N}*]))/gu;
-  let last = 0;
-  for (const match of text.matchAll(pattern)) {
-    const index = match.index ?? 0;
-    if (index > last) out.push({ ...style, text: text.slice(last, index) });
-    const token = match[0];
-    if (token.startsWith("**")) {
-      out.push(...parseInline(token.slice(2, -2), { ...style, bold: true }));
-    } else if (token.startsWith("~~")) {
-      out.push(...parseInline(token.slice(2, -2), { ...style, strike: true }));
-    } else if (token.startsWith("`")) {
-      out.push({ ...style, code: true, text: token.slice(1, -1) });
-    } else if (token.startsWith("<u>")) {
-      out.push(...parseInline(token.slice(3, -4), { ...style, underline: true }));
-    } else if (token.startsWith("[")) {
-      const link = token.match(/^\[([^\]]+)\]\((.+)\)$/)!;
-      out.push(...parseInline(link[1], { ...style, href: link[2] }));
-    } else {
-      out.push(...parseInline(token.slice(1, -1), { ...style, italic: true }));
-    }
-    last = index + token.length;
-  }
-  if (last < text.length) out.push({ ...style, text: text.slice(last) });
-  return out;
 }
 
 function inline(
@@ -214,13 +176,13 @@ export function CvMarkdown({
       const level = heading[1].length;
       const content = renderInline(heading[2], `h${level}-${index}`, highlights);
       if (level === 1) {
-        nodes.push(<h1 key={index} className="mt-5 font-display text-[28px] leading-tight text-charcoal first:mt-0">{content}</h1>);
+        nodes.push(<h1 key={index} className={`mt-5 font-display text-[28px] leading-tight text-charcoal first:mt-0 ${CV_HEADING_WEIGHT}`}>{content}</h1>);
       } else if (level === 2) {
-        nodes.push(<h2 key={index} className="mt-5 border-b border-paper-200 pb-1 font-display text-xl text-ink">{content}</h2>);
+        nodes.push(<h2 key={index} className={`mt-5 border-b border-paper-200 pb-1 font-display text-xl text-ink ${CV_HEADING_WEIGHT}`}>{content}</h2>);
       } else if (level === 3) {
-        nodes.push(<h3 key={index} className="mt-4 text-[17px] font-bold text-charcoal">{content}</h3>);
+        nodes.push(<h3 key={index} className={`mt-4 text-[17px] text-charcoal ${CV_HEADING_WEIGHT}`}>{content}</h3>);
       } else {
-        nodes.push(<h4 key={index} className="mt-3 text-[15px] font-bold text-charcoal">{content}</h4>);
+        nodes.push(<h4 key={index} className={`mt-3 text-[15px] text-charcoal ${CV_HEADING_WEIGHT}`}>{content}</h4>);
       }
       continue;
     }

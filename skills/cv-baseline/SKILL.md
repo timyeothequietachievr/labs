@@ -61,9 +61,9 @@ Record the question. Leave the original fact in place until they answer.
 
 ## Bolding
 
-- Bold key metrics, named outputs, and the person's own keywords.
-- Bold project lead-ins when a role is chunked.
-- Do not bold invented job-description keywords in this baseline skill.
+- Keep only the bold that is already in the source CV.
+- Do not add bold to metrics, project lead-ins, or the person's own keywords.
+- Do not bold job-description keywords. Only the tailored CV does that.
 - On screen, bold always looks bold. In Markdown use `**bold**`. Other exports must use that format's real bold.
 
 ## Grouping

@@ -1,5 +1,5 @@
 import { escapeRegExp } from "@/lib/cv-tool/text";
-import { boldOutsideFormatting } from "./inline-emphasis";
+import { boldOutsideFormatting, boldSpans, removeBold, unwrapBold } from "./inline-emphasis";
 
 export type KeywordPriority = 1 | 2;
 
@@ -22,7 +22,7 @@ export type KeywordLibraryEntry = {
   updatedAt: string;
 };
 
-const SEED_PHRASES = [
+export const SEED_PHRASES = [
   "product design",
   "design leadership",
   "design systems",
@@ -179,13 +179,24 @@ export function boldKeywordsInMarkdown(markdown: string, keywords: string[]) {
   return text;
 }
 
-export function unboldKeywordsInMarkdown(markdown: string, keywords: string[]) {
-  let text = markdown;
-  for (const term of keywords.map(normalizeKeyword).filter(Boolean)) {
-    const re = new RegExp(`\\*\\*(${escapeRegExp(term)})\\*\\*`, "gi");
-    text = text.replace(re, "$1");
+/** Removes keyword bold. Occurrences that were already bold in `keepFrom` stay bold. */
+export function unboldKeywordsInMarkdown(markdown: string, keywords: string[], keepFrom = "") {
+  const kept = new Map<string, string>();
+  for (const line of keepFrom.split("\n")) {
+    if (line.includes("**")) kept.set(removeBold(line).trim(), line);
   }
-  return text;
+  const pattern = keywords.map(normalizeKeyword).filter(Boolean).map(escapeRegExp).join("|");
+  if (!pattern) return markdown;
+  const isKeyword = new RegExp(`^(?:${pattern})$`, "i");
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.includes("**")) return line;
+      const original = kept.get(removeBold(line).trim());
+      const keep = new Set(original ? boldSpans(original).map((span) => `${span.at}:${span.text}`) : []);
+      return unwrapBold(line, (span) => isKeyword.test(span.text) && !keep.has(`${span.at}:${span.text}`));
+    })
+    .join("\n");
 }
 
 export function libraryPhrases(entries: KeywordLibraryEntry[]) {

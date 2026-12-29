@@ -16,7 +16,7 @@ export async function GET() {
     pdf: {
       wired: true,
       message:
-        "PDF export downloads an A4 CV with bold name, section headings, and role titles.",
+        "PDF export downloads an A4 CV in Atkinson Hyperlegible with the same bold text as on screen.",
     },
     markdown: { wired: true, message: "Markdown export downloads the current after CV." },
     googleDocs: {

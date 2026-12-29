@@ -11,6 +11,7 @@ import type { BaselineResult, ChangeItem, QuestionItem } from "./types";
 import { cleanExtractedText, dateSortKey, normalizeUrl } from "./text";
 import { conventionalRoleHeadings, cvOutline, headingKey, isSummaryHeading, titleLeaning } from "./cv-structure";
 import { buildFormattedBaseline } from "./formatted-baseline";
+import { boldSource, carryBoldToMarkdown, hasBold } from "./inline-emphasis";
 
 type Role = {
   org: string;
@@ -61,6 +62,8 @@ function norm(line: string) {
 
 /** Summary headings beyond "Summary" and "Professional summary" are recognised outside the legacy layout. */
 let extraSummaryHeadings = false;
+/** True only while rebuilding earlier output, which added its own bold, to recognise saved baselines. */
+let earlierBold = false;
 
 function summaryKey(key: string) {
   return key === "summary" || key === "professional summary" || (extraSummaryHeadings && isSummaryHeading(key));
@@ -75,6 +78,7 @@ function isDateLine(line: string) {
 }
 
 function boldMetrics(text: string): string {
+  if (!earlierBold) return text;
   return text.replace(
     /(\d+(?:\.\d+)?%|\d+\+|\$\d[\d,.]*\+?|\b\d+\s+to\s+\d+\b|\b\d+\s+(?:designers?|direct reports|government agencies|UXers)\b)/gi,
     (match) => `**${match}**`,
@@ -342,7 +346,7 @@ function projectBullets(body: string[]): string[] {
   return body.map((line) => {
     const cleaned = line.replace(/^[-•]\s*/, "").trim();
     const project = cleaned.match(/^([^:]{2,70}):\s+(.+)$/);
-    if (project && !/https?:/i.test(project[1])) {
+    if (earlierBold && project && !/https?:/i.test(project[1])) {
       return `- **${project[1].trim()}:** ${boldMetrics(project[2].trim())}`;
     }
     return `- ${boldMetrics(cleaned)}`;
@@ -395,15 +399,24 @@ export function markdownCvToSource(markdown: string): string {
   return out.join("\n");
 }
 
-/** `legacy` rebuilds the earlier layout so baselines saved in it can be recognised and updated. */
-export function buildBaseline(raw: string, legacy = false): BaselineResult {
-  const formatted = buildFormattedBaseline(raw, legacy);
+/**
+ * `legacy` rebuilds the earlier layout, and `addBold` the earlier automatic bolding,
+ * so baselines saved with them can be recognised and updated.
+ */
+export function buildBaseline(raw: string, legacy = false, addBold = legacy): BaselineResult {
+  const formatted = buildFormattedBaseline(raw, legacy, addBold);
   if (formatted) return formatted;
   extraSummaryHeadings = !legacy;
+  earlierBold = addBold;
   try {
-    return buildPlainBaseline(raw, legacy);
+    if (addBold || !raw.includes("**")) return buildPlainBaseline(raw, legacy);
+    // Parse without markers so bold headings and dates are still recognised, then restore the bold.
+    const source = boldSource(raw);
+    const result = buildPlainBaseline(raw.replace(/\*\*([^*\n]+)\*\*/g, "$1"), legacy);
+    return hasBold(source) ? { ...result, markdown: carryBoldToMarkdown(result.markdown, source) } : result;
   } finally {
     extraSummaryHeadings = false;
+    earlierBold = false;
   }
 }
 
@@ -595,7 +608,7 @@ function buildPlainBaseline(raw: string, legacy: boolean): BaselineResult {
         bucket: "check",
       });
     }
-    if (roleHasMetric(role)) {
+    if (earlierBold && roleHasMetric(role)) {
       changes.push({
         id: `c-bold-${index}`,
         label: "Bolded metrics already in the source",
@@ -610,7 +623,7 @@ function buildPlainBaseline(raw: string, legacy: boolean): BaselineResult {
   for (const section of sections) {
     if (section.label === SECTION_CONTACT || section.label === SECTION_EXPERIENCE) continue;
     if (roles.some((role) => labelOf(role) === section.label)) continue;
-    if (!hasMetric(section.lines)) continue;
+    if (!earlierBold || !hasMetric(section.lines)) continue;
     changes.push({
       id: `c-bold-${section.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
       label: "Bolded metrics already in the source",

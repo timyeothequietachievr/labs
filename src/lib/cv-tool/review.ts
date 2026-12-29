@@ -6,7 +6,7 @@ import {
   SECTION_SUMMARY,
   SECTION_WHOLE_CV,
 } from "./change-groups";
-import { cvOutline, dateLine, isSummaryHeading } from "./cv-structure";
+import { cvOutline, isSummaryHeading } from "./cv-structure";
 import { phrases, tailorBaseline } from "./tailor";
 import { dateSortKey, escapeRegExp } from "./text";
 import type {
@@ -178,12 +178,11 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
         ),
       );
     }
+    const project = (line: string) => line.match(/^([^:]{2,70}):\s+\S/);
     const ungrouped = role.body.filter((line) => {
-      if (/^#{1,6}\s+/.test(line)) return false;
-      const content = plain(line).replace(/^[-•]\s*/, "");
-      const project = content.match(/^([^:]{2,70}):\s+\S/);
-      if (!project || /https?/i.test(project[1])) return false;
-      return !/^[-•]\s+\*\*[^*]+:\*\*\s+\S/.test(line) && !/^[-•]\s+\*\*[^*]+\*\*:\s+\S/.test(line);
+      if (/^(?:#{1,6}|[-•]|\d+[.)])\s+/.test(line)) return false;
+      const lead = project(plain(line));
+      return Boolean(lead) && !/https?/i.test(lead![1]);
     });
     if (ungrouped.length) {
       changes.push(
@@ -191,7 +190,7 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
           `c-group-${slug(role.label)}`,
           role.label,
           "Group named client work into project bullets",
-          `Write ${quote(ungrouped.map((line) => plain(line).replace(/^[-•]\s*/, "").split(":")[0]))} as a bullet with the project name in bold, followed by its deliverable.`,
+          `Write ${quote(ungrouped.map((line) => plain(line).split(":")[0]))} as a bullet, with the project name followed by its deliverable.`,
         ),
       );
     }
@@ -200,26 +199,6 @@ export function reviewBaseline(markdown: string, confirmed: ConfirmedReview[] = 
     );
     if (notBullets.length) {
       structure.push(`Turn the plain lines under ${role.label} into bullets.`);
-    }
-  }
-
-  for (const section of sections) {
-    if (section.label === SECTION_CONTACT) continue;
-    const missing: string[] = [];
-    for (const line of section.lines) {
-      if (dateLine(line)) continue;
-      const matches = unbolded(line).match(METRIC) || [];
-      missing.push(...matches);
-    }
-    if (missing.length) {
-      changes.push(
-        check(
-          `c-bold-${slug(section.label)}`,
-          section.label,
-          "Bold metrics already in this section",
-          `Bold ${quote(missing)} with ** on both sides. No new metrics are needed.`,
-        ),
-      );
     }
   }
 

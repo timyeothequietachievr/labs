@@ -2,7 +2,8 @@ import { readFileSync } from "fs";
 import path from "path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
-import { cvOutline, splitTenure, stripEmphasis, type OutlineRole, type OutlineSection } from "./cv-structure";
+import { parseInline } from "./cv-inline";
+import { cvOutline, type OutlineSection } from "./cv-structure";
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -11,64 +12,124 @@ const MARGIN_TOP = 43.3;
 const MARGIN_BOTTOM = 36;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
 
-const NAME_SIZE = 24;
-const HEADING_SIZE = 18;
-const BODY_SIZE = 12;
-const BODY_STEP = 16.55;
-const HEADING_STEP = 24.7;
-const NAME_STEP = 32.9;
+const NAME_SIZE = 22;
+const HEADING_SIZE = 15;
+const ROLE_SIZE = 12.5;
+const BODY_SIZE = 11;
+const BODY_STEP = 15.2;
+const ROLE_STEP = 17.5;
+const HEADING_STEP = 22;
+const NAME_STEP = 30;
+
+// Every CV heading is bold on screen (CV_HEADING_WEIGHT), so it is bold here too.
+// All other text is bold only where the CV marks it bold.
+const HEADING_BOLD = true;
 
 const TEXT = rgb(0.07, 0.07, 0.07);
 const LINK = rgb(0.07, 0.33, 0.8);
 
 type Run = { text: string; bold: boolean; link?: string };
 
-type Fonts = { regular: PDFFont; bold: PDFFont };
+type Fonts = { regular: PDFFont; bold: PDFFont; supported: Set<number> };
 
 function fontPath(file: string) {
   return path.join(process.cwd(), "src/lib/cv-tool/fonts", file);
 }
 
-function cleanInline(text: string) {
-  return text
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1 ($2)")
-    .replace(/\[([^\]]+)\]\(mailto:[^)]+\)/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?=$|[^\p{L}\p{N}_])/gu, "$1$2")
-    .replace(/~~([^~]+)~~/g, "$1")
-    .replace(/<\/?u>/g, "")
-    .replace(/`([^`]+)`/g, "$1");
+const SUBSTITUTES: Record<string, string> = {
+  "→": "->",
+  "←": "<-",
+  "⇒": "=>",
+  "●": "•",
+  "◦": "•",
+  "▪": "•",
+  "‣": "•",
+  "∙": "•",
+  "☐": "[ ]",
+  "☑": "[x]",
+  "✓": "",
+  "✔": "",
+  "​": "",
+  "‌": "",
+  "‍": "",
+  "﻿": "",
+  "️": "",
+};
+
+/** Replaces common symbols the font does not contain, so they do not print as empty boxes. */
+function printable(text: string, supported: Set<number>) {
+  let out = "";
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    if (supported.has(code) || /\s/.test(char)) out += char;
+    else if (code >= 0xe000 && code <= 0xf8ff) out += "•";
+    else out += SUBSTITUTES[char] ?? char;
+  }
+  return out;
 }
 
 function stripInline(text: string) {
-  return cleanInline(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  return parseInline(text).map((part) => part.text).join("").replace(/\s+/g, " ").trim();
 }
 
-function parseRuns(input: string, forceBold = false): Run[] {
-  input = cleanInline(input);
+function withLinks(text: string, bold: boolean): Run[] {
   const runs: Run[] = [];
-  const pattern = /(\*\*[^*]+\*\*|https?:\/\/[^\s)]+|www\.[^\s)]+)/g;
   let cursor = 0;
-  for (const match of input.matchAll(pattern)) {
+  for (const match of text.matchAll(/(?:https?:\/\/|(?<![@\w/.])www\.)[^\s)]+/g)) {
+    const token = match[0].replace(/[.,;:]+$/, "");
     const index = match.index ?? 0;
-    if (index > cursor) {
-      runs.push({ text: input.slice(cursor, index), bold: forceBold });
-    }
-    const token = match[0];
-    if (token.startsWith("**") && token.endsWith("**")) {
-      runs.push({ text: token.slice(2, -2), bold: true });
-    } else {
-      runs.push({
-        text: token,
-        bold: forceBold,
-        link: token.startsWith("http") ? token : `https://${token}`,
-      });
-    }
+    if (index > cursor) runs.push({ text: text.slice(cursor, index), bold });
+    runs.push({ text: token, bold, link: token.startsWith("http") ? token : `https://${token}` });
     cursor = index + token.length;
   }
-  if (cursor < input.length) {
-    runs.push({ text: input.slice(cursor), bold: forceBold });
+  if (cursor < text.length) runs.push({ text: text.slice(cursor), bold });
+  return runs;
+}
+
+function parseRuns(input: string, heading = false): Run[] {
+  const parts = parseInline(input).map((part) => ({ ...part, bold: heading || Boolean(part.bold) }));
+  const runs: Run[] = [];
+  for (let i = 0; i < parts.length; ) {
+    const { href } = parts[i];
+    if (!href || href.startsWith("mailto:")) {
+      runs.push(...withLinks(parts[i].text, parts[i].bold));
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < parts.length && parts[i].href === href) i++;
+    const group = parts.slice(start, i);
+    const allBold = group.every((part) => part.bold);
+    runs.push(...group.map((part) => ({ text: part.text, bold: part.bold })));
+    if (group.map((part) => part.text).join("").trim() !== href) {
+      // The printed address follows the label; it is bold only when the whole link is.
+      runs.push({ text: " (", bold: allBold }, { text: href, bold: allBold, link: href }, { text: ")", bold: allBold });
+    }
   }
   return runs.filter((run) => run.text.length > 0);
+}
+
+function runsText(runs: Run[]) {
+  return runs.map((run) => run.text).join("");
+}
+
+/** Cuts runs by character offsets without losing each character's weight. */
+function sliceRuns(runs: Run[], start: number, end = Infinity): Run[] {
+  const out: Run[] = [];
+  let offset = 0;
+  for (const run of runs) {
+    const a = Math.max(0, start - offset);
+    const b = Math.min(run.text.length, end - offset);
+    if (a < b) out.push({ ...run, text: run.text.slice(a, b) });
+    offset += run.text.length;
+  }
+  return out;
+}
+
+function trimRuns(runs: Run[]): Run[] {
+  const text = runsText(runs);
+  const start = text.length - text.trimStart().length;
+  return sliceRuns(runs, start, Math.max(start, text.trimEnd().length));
 }
 
 function runWidth(run: Run, fonts: Fonts, size: number) {
@@ -124,23 +185,22 @@ function wrapRuns(runs: Run[], fonts: Fonts, size: number, width: number, hang: 
   return lines.length ? lines : [[]];
 }
 
-function contactText(line: string) {
-  const match = line.match(/^(Phone|Email|LinkedIn|Portfolio|Writing|Site):\s*(.*)$/i);
-  if (!match) return line.trim();
-  const label = match[1];
-  const value = match[2].replace(/\s+/g, " ").trim();
-  if (/^linkedin$/i.test(label)) {
-    return `LinkedIn: ${value.replace(/^https?:\/\//, "")}`;
+function contactRuns(line: string): Run[] {
+  const heading = line.match(/^#{1,6}\s+(.+)$/);
+  const runs = heading ? parseRuns(heading[1], HEADING_BOLD) : parseRuns(line);
+  const text = runsText(runs);
+  const match = text.match(/^(Phone|Email|LinkedIn|Portfolio|Writing|Site):\s*/i);
+  if (!match) return trimRuns(runs);
+  const value = trimRuns(sliceRuns(runs, match[0].length));
+  if (/^linkedin$/i.test(match[1])) {
+    const scheme = runsText(value).match(/^https?:\/\//)?.[0].length || 0;
+    return [...sliceRuns(runs, 0, match[0].length), ...sliceRuns(value, scheme)];
   }
   return value;
 }
 
 function looksLikeDates(line: string) {
   return /\b(19|20)\d{2}\b/.test(line) || /\bPresent\b/i.test(line);
-}
-
-function isDegreeLine(line: string) {
-  return /^(Bachelor|Master|Doctor|Certificate|Diploma|B\.|M\.|Ph\.?D)/i.test(stripInline(line));
 }
 
 class Layout {
@@ -208,7 +268,7 @@ class Layout {
   }
 
   drawWrapped(
-    text: string,
+    input: string | Run[],
     options: {
       size?: number;
       bold?: boolean;
@@ -222,9 +282,10 @@ class Layout {
     const step = options.step ?? BODY_STEP;
     const prefix = options.prefix ?? "";
     const runs = [
-      ...(prefix ? [{ text: prefix, bold: Boolean(options.bold) }] : []),
-      ...parseRuns(text, Boolean(options.bold)),
-    ];
+      // List markers stay regular, as they do on screen.
+      ...(prefix ? [{ text: prefix, bold: false }] : []),
+      ...(typeof input === "string" ? parseRuns(input, Boolean(options.bold)) : input),
+    ].map((run) => ({ ...run, text: printable(run.text, this.fonts.supported) }));
     const lines = wrapRuns(runs, this.fonts, size, CONTENT_WIDTH, hang);
     lines.forEach((line, index) => {
       this.drawRuns(line, size, MARGIN_X + (index === 0 ? 0 : hang), step);
@@ -232,164 +293,160 @@ class Layout {
   }
 }
 
-function roleText(line: string) {
-  const heading = line.replace(/^#+\s+/, "");
-  return splitTenure(heading)?.text || stripEmphasis(heading).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
-}
 
 function renderMarkdown(markdown: string, layout: Layout) {
   const outline = cvOutline(markdown.replace(/\r/g, ""));
   const { lines, sectionLevel } = outline;
   const sectionsAt = new Map<number, OutlineSection>(outline.sections.map((entry) => [entry.start, entry]));
-  const rolesAt = new Map<number, { role: OutlineRole; first: boolean }>();
+  const rolesAt = new Map<number, { paired: boolean; first: boolean; outer: boolean }>();
   for (const entry of outline.sections) {
     for (const role of entry.roles) {
-      for (const line of role.headingLines) rolesAt.set(line, { role, first: line === role.start });
+      role.headingLines.forEach((line, n) =>
+        rolesAt.set(line, { paired: role.paired, first: line === role.start, outer: n === 0 && (!role.paired || role.headingLines.length === 2) }),
+      );
     }
   }
+  const roleStyle = (outer: boolean) =>
+    outer ? { bold: HEADING_BOLD, size: ROLE_SIZE, step: ROLE_STEP } : { bold: HEADING_BOLD };
   let index = 0;
-  let name = "";
 
   while (index < lines.length && !lines[index].trim()) index += 1;
   if (index === outline.nameLine) {
-    name = stripInline(lines[index].slice(2));
+    layout.drawWrapped(lines[index].slice(2), { size: NAME_SIZE, bold: HEADING_BOLD, step: NAME_STEP });
     index += 1;
   }
 
-  const contact: string[] = [];
+  const contact: Run[][] = [];
   while (index < outline.headerEnd) {
     const line = lines[index].trim();
-    if (line) contact.push(contactText(line));
+    if (line) contact.push(contactRuns(line));
     index += 1;
   }
-
-  if (name) {
-    layout.drawWrapped(name, { size: NAME_SIZE, bold: true, step: NAME_STEP });
-  }
   if (contact.length) {
-    layout.drawWrapped(contact.join("     "), { size: BODY_SIZE });
+    layout.drawWrapped(contact.flatMap((runs, i) => (i ? [{ text: "     ", bold: false }, ...runs] : runs)));
     layout.gap(10);
   }
 
   let section = "";
   let roleOpen = false;
-
-  const flushRoleMeta = (org: string, dates: string) => {
-    const meta = [org, dates].filter(Boolean).join(", ");
-    if (meta) layout.drawWrapped(meta);
-  };
+  let code = false;
 
   while (index < lines.length) {
     const at = index;
     const raw = lines[index];
     const line = raw.trim();
     index += 1;
+    if (/^```/.test(line)) {
+      code = !code;
+      continue;
+    }
     if (!line) continue;
+    if (code) {
+      layout.drawWrapped([{ text: line, bold: false }]);
+      continue;
+    }
 
     const opens = sectionsAt.get(at);
     if (opens) {
       section = opens.kind === "experience" ? "Experience" : stripInline(opens.heading);
       roleOpen = false;
       layout.gap(BODY_STEP);
-      layout.drawWrapped(section.toUpperCase(), {
-        size: HEADING_SIZE,
-        bold: true,
-        step: HEADING_STEP,
-      });
-      if (opens.explicit) continue;
+      // Employers kept at the top level have no Experience heading on screen.
+      if (opens.explicit) {
+        layout.keepWithNext(HEADING_STEP + BODY_STEP * 3);
+        layout.drawWrapped(stripInline(opens.heading).toUpperCase(), {
+          size: HEADING_SIZE,
+          bold: HEADING_BOLD,
+          step: HEADING_STEP,
+        });
+        continue;
+      }
     }
 
     const entry = rolesAt.get(at);
-    if (entry?.role.paired) {
-      // Keep the baseline's order; the role is bold and the company is plain.
-      const heading = stripInline(line.replace(/^#+\s+/, ""));
+    if (entry?.paired) {
+      // Keep the CV's own order of role and company.
       if (entry.first) {
         if (roleOpen) layout.gap(BODY_STEP);
         layout.keepWithNext(BODY_STEP * 3);
       }
-      const isTitle = roleText(line) === entry.role.title;
-      layout.drawWrapped(heading, { bold: isTitle });
+      layout.drawWrapped(line.replace(/^#+\s+/, ""), roleStyle(entry.outer));
       roleOpen = true;
       continue;
     }
 
     if (entry || (line.startsWith(`${"#".repeat(sectionLevel + 1)} `) && section.toLowerCase() !== "experience")) {
-      const heading = entry ? line.replace(/^#+\s+/, "").trim() : line.slice(sectionLevel + 2).trim();
-      if (section.toLowerCase() === "experience") {
-        const [title, org] = heading.split(/\s+[—–-]\s+/);
+      const heading = line.replace(/^#+\s+/, "").trim();
+      if (entry) {
+        const [title, ...org] = stripInline(heading).split(/\s+[—–-]\s+/);
         if (roleOpen) layout.gap(BODY_STEP);
         layout.keepWithNext(BODY_STEP * 3);
-        layout.drawWrapped(stripInline(title || heading), { bold: true });
-        let dates = "";
+        layout.drawWrapped([{ text: title, bold: HEADING_BOLD }], roleStyle(true));
+        const meta: Run[] = org.length ? [{ text: org.join(" – "), bold: HEADING_BOLD }] : [];
         const next = lines[index]?.trim() ?? "";
         if (next && !next.startsWith("#") && !next.startsWith("- ") && looksLikeDates(next)) {
-          dates = next;
+          if (meta.length) meta.push({ text: ", ", bold: false });
+          meta.push(...parseRuns(next));
           index += 1;
         }
-        flushRoleMeta(stripInline(org || ""), dates);
-        roleOpen = true;
+        if (meta.length) layout.drawWrapped(meta);
       } else {
         if (roleOpen) layout.gap(4);
-        layout.drawWrapped(`${stripInline(heading)}:`, { bold: true });
-        roleOpen = true;
+        layout.drawWrapped(`${stripInline(heading)}:`, { bold: HEADING_BOLD });
       }
+      roleOpen = true;
       continue;
     }
 
     const subheading = line.match(/^#{1,6}\s+(.+)$/);
     if (subheading) {
       layout.keepWithNext(BODY_STEP * 2);
-      layout.drawWrapped(stripInline(subheading[1]), { bold: true });
+      layout.drawWrapped(subheading[1], { bold: HEADING_BOLD });
       continue;
     }
 
-    const numbered = line.match(/^(\d+[.)])\s+(.+)$/);
-    if (numbered) {
-      const marker = `${numbered[1]} `;
-      layout.drawWrapped(numbered[2], {
+    if (/^(?:---+|\*\*\*+|___+)$/.test(line)) {
+      layout.gap(BODY_STEP / 2);
+      continue;
+    }
+
+    const item = line.match(/^(?:([-*+•])|(\d+[.)]))\s+(.+)$/);
+    if (item) {
+      const marker = item[2] ? `${item[2]} ` : /^(writing|speaking)$/i.test(section) ? "• " : "- ";
+      layout.drawWrapped(item[3].replace(/^\[([ xX])\]\s+/, "[$1] "), {
         prefix: marker,
         hang: layout.fonts.regular.widthOfTextAtSize(marker, BODY_SIZE),
       });
       continue;
     }
 
-    if (line.startsWith("- ")) {
-      const bullet = line.slice(2).trim();
-      const boldBullet =
-        section.toLowerCase() === "education" && isDegreeLine(bullet);
-      const marker = /^(writing|speaking)$/i.test(section) ? "• " : "- ";
-      layout.drawWrapped(bullet, {
-        bold: boldBullet,
-        prefix: marker,
-        hang: layout.fonts.regular.widthOfTextAtSize(marker, BODY_SIZE),
-      });
+    if (/^\|.*\|$/.test(line)) {
+      const cells = line.slice(1, -1).split("|").map((cell) => cell.trim());
+      if (cells.every((cell) => /^:?-{3,}:?$/.test(cell))) continue;
+      layout.drawWrapped(
+        cells.filter(Boolean).flatMap((cell, i) => [...(i ? [{ text: " | ", bold: false }] : []), ...parseRuns(cell)]),
+      );
       continue;
     }
 
-    if (section.toLowerCase() === "education" && isDegreeLine(line)) {
-      layout.drawWrapped(line, { bold: true });
-      continue;
-    }
-
-    layout.drawWrapped(line);
+    layout.drawWrapped(line.startsWith("> ") ? line.slice(2) : line);
   }
 }
 
 export async function markdownToPdf(markdown: string): Promise<Buffer> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  const regular = await doc.embedFont(readFileSync(fontPath("RobotoCondensed-Regular.ttf")), {
-    subset: false,
-  });
-  const bold = await doc.embedFont(readFileSync(fontPath("RobotoCondensed-Bold.ttf")), {
-    subset: false,
-  });
+  const regularBytes = readFileSync(fontPath("AtkinsonHyperlegible-Regular.ttf"));
+  const boldBytes = readFileSync(fontPath("AtkinsonHyperlegible-Bold.ttf"));
+  const regular = await doc.embedFont(regularBytes, { subset: false, customName: "AtkinsonHyperlegible-Regular" });
+  const bold = await doc.embedFont(boldBytes, { subset: false, customName: "AtkinsonHyperlegible-Bold" });
+  const supported = new Set(regular.getCharacterSet());
   const { lines, nameLine } = cvOutline(markdown.replace(/\r/g, ""));
   const name = nameLine >= 0 ? lines[nameLine].replace(/^#\s+/, "") : undefined;
   doc.setTitle(name ? `${stripInline(name)} CV` : "CV");
   doc.setCreator("Labs CV tool");
 
-  const layout = new Layout(doc, { regular, bold });
+  const layout = new Layout(doc, { regular, bold, supported });
   renderMarkdown(markdown, layout);
   const bytes = await doc.save();
   return Buffer.from(bytes);

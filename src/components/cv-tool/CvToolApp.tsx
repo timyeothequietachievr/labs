@@ -52,6 +52,9 @@ import type {
 
 type ReviewedVersion = "baseline" | "tailored";
 
+/** Font family declared in globals.css for the CV tool. */
+const PRINT_FONT = "CV Atkinson Hyperlegible";
+
 const VERSION_LABEL: Record<ReviewedVersion, string> = {
   baseline: "CV: Baseline edits",
   tailored: "CV: Tailored to JD",
@@ -173,9 +176,13 @@ export function CvToolApp({
         const backup = window.localStorage.getItem(CV_TOOL_MEMORY_KEY);
         if (backup) window.localStorage.setItem(`labs.cv-tool.memory.backup.layout-${BASELINE_LAYOUT}`, backup);
       } catch {
-        // The update only rewrites headings, so a full store does not block it.
+        // The update only rewrites headings and bold markers, so a full store does not block it.
       }
-      setStatus("Updated this CV's summary, role and company headings to match CV: Original. Your edits were kept.");
+      setStatus(
+        (stored.baselineLayout || 0) >= 2
+          ? "Removed bold the tool had added to CV: Baseline edits, so it keeps the bold from CV: Original. Your edits were kept."
+          : "Updated this CV's headings and bold to match CV: Original. Your edits were kept.",
+      );
     }
     if (saved) {
       setJdUrl(saved.jdUrl);
@@ -361,11 +368,6 @@ export function CvToolApp({
     setBaselineConfirmed([]);
   }
 
-  const latestKeywords = useRef(keywords);
-  useEffect(() => {
-    latestKeywords.current = keywords;
-  }, [keywords]);
-
   const reimportId = reimport?.id;
   const reimportUrl = reimport?.url;
   useEffect(() => {
@@ -416,13 +418,8 @@ export function CvToolApp({
         };
         if (cancelled) return;
         if (!result.markdown?.trim()) throw new Error("The baseline did not create a CV.");
-        const currentKeywords = latestKeywords.current;
         setBaseline(result.markdown);
-        setAfter(
-          currentKeywords.length
-            ? boldKeywordsInMarkdown(result.markdown, currentKeywords.map((keyword) => keyword.text))
-            : result.markdown,
-        );
+        setAfter(result.markdown);
         setMode("baseline");
         setChanges(result.changes || []);
         setQuestions(result.questions || []);
@@ -621,14 +618,7 @@ export function CvToolApp({
         return;
       }
       setBaseline(data.markdown);
-      setAfter(
-        keywords.length
-          ? boldKeywordsInMarkdown(
-              data.markdown,
-              keywords.map((keyword) => keyword.text),
-            )
-          : data.markdown,
-      );
+      setAfter(data.markdown);
       setMode("baseline");
       setChanges(data.changes || []);
       setQuestions(data.questions || []);
@@ -740,21 +730,19 @@ export function CvToolApp({
     }
   }
 
+  // Keyword bold belongs only to CV: Tailored to JD.
   function applyKeywordMarks(
     nextKeywords: CvKeyword[],
     removed: string[] = [],
     preserveSaved = false,
   ) {
     const mark = (current: string) => {
-      const cleared = removed.length ? unboldKeywordsInMarkdown(current, removed) : current;
+      const cleared = removed.length ? unboldKeywordsInMarkdown(current, removed, baseline) : current;
       return boldKeywordsInMarkdown(
         cleared,
         nextKeywords.map((keyword) => keyword.text),
       );
     };
-    if (!(preserveSaved && baselineReviewed)) {
-      setAfter((current) => (current ? mark(current) : current));
-    }
     setTailored((current) => {
       if (!current || (preserveSaved && current.reviewed)) return current;
       return { ...current, markdown: mark(current.markdown) };
@@ -991,12 +979,26 @@ export function CvToolApp({
       .replace(/</g, "&lt;")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/\n/g, "<br/>");
+    const faces: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        for (const rule of Array.from(sheet.cssRules)) {
+          if (rule instanceof CSSFontFaceRule && rule.style.getPropertyValue("font-family").includes(PRINT_FONT)) {
+            faces.push(rule.cssText);
+          }
+        }
+      } catch {
+        // Stylesheets from other origins cannot be read and hold none of these fonts.
+      }
+    }
     win.document.write(
-      `<html><head><title>CV print</title><style>body{font-family:Georgia,serif;padding:32px;line-height:1.45}strong{font-weight:700}</style></head><body>${html}</body></html>`,
+      `<html><head><title>CV print</title><style>${faces.join("")}body{font-family:"${PRINT_FONT}",sans-serif;padding:32px;line-height:1.45}strong{font-weight:700}</style></head><body>${html}</body></html>`,
     );
     win.document.close();
     win.focus();
-    win.print();
+    void Promise.all([win.document.fonts.load(`16px "${PRINT_FONT}"`), win.document.fonts.load(`bold 16px "${PRINT_FONT}"`)])
+      .catch(() => undefined)
+      .then(() => win.print());
   }
 
   const showingTailored = reviewedVersion === "tailored" && tailored !== null;

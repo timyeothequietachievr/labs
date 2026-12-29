@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function CvToolLayout({ children }: { children: ReactNode }) {
-  return children;
+  return <div className="cv-tool-font contents">{children}</div>;
 }

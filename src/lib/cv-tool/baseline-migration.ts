@@ -1,12 +1,15 @@
 import { buildBaseline } from "./baseline";
 import { cvOutline, stripEmphasis, type Outline, type OutlineRole } from "./cv-structure";
-import { boldKeywordsInMarkdown } from "./keywords";
+import { boldSpans, removeBold, unwrapBold, type BoldSpan } from "./inline-emphasis";
+import { boldKeywordsInMarkdown, keywordKey } from "./keywords";
 import type { CvToolMemory } from "./memory";
 import { reviewBaseline, reviewFingerprint, reviewTailored } from "./review";
+import { phrases } from "./tailor";
+import { escapeRegExp } from "./text";
 import type { ChangeItem, ConfirmedReview, CvReview, QuestionItem } from "./types";
 
-/** Version of the baseline heading layout stored with the browser session. */
-export const BASELINE_LAYOUT = 2;
+/** Version of the baseline saved with the browser session: 2 kept source headings, 3 keeps only source bold. */
+export const BASELINE_LAYOUT = 3;
 
 type Renames = Map<string, string>;
 
@@ -76,7 +79,7 @@ type Plan = {
 function planFor(source: string, wrap = false): Plan | null {
   if (!source.trim()) return null;
   const old = buildBaseline(source, true).markdown;
-  let next = buildBaseline(source).markdown;
+  let next = buildBaseline(source, false, true).markdown;
   if (wrap) {
     const planned = cvOutline(next).sections.find((section) => section.kind === "experience");
     next = next
@@ -256,9 +259,9 @@ function renameConfirmations(
   });
 }
 
-/** Brings CVs saved by the earlier baseline up to date once, keeping the user's edits. */
-export function migrateSavedCvs(memory: CvToolMemory): CvToolMemory {
-  if (memory.baselineLayout === BASELINE_LAYOUT) return memory;
+/** Brings CVs saved in the earlier heading layout up to date. */
+function migrateHeadings(memory: CvToolMemory): CvToolMemory {
+  if ((memory.baselineLayout || 0) >= 2) return memory;
   const done = { ...memory, baselineLayout: BASELINE_LAYOUT };
   try {
     if (memory.legacyTailored || !/^##\s/m.test(memory.baseline + "\n" + memory.after)) return done;
@@ -299,5 +302,150 @@ export function migrateSavedCvs(memory: CvToolMemory): CvToolMemory {
     return done;
   } catch {
     return { ...memory, baselineLayout: BASELINE_LAYOUT };
+  }
+}
+
+type Generated = { earlier: string; current: string };
+
+const lineKey = (line: string) => removeBold(line).replace(/\s+/g, " ").trim();
+
+/** Pairs each line the earlier baseline wrote with the same line as written now. */
+function generatedLines(source: string): Map<string, Generated[]> {
+  const map = new Map<string, Generated[]>();
+  for (const legacy of [false, true]) {
+    const earlier = buildBaseline(source, legacy, true).markdown.split("\n").filter((line) => line.trim());
+    const current = buildBaseline(source, legacy, false).markdown.split("\n").filter((line) => line.trim());
+    const byKey = new Map<string, string[]>();
+    for (const line of current) byKey.set(lineKey(line), [...(byKey.get(lineKey(line)) || []), line]);
+    const seen = new Map<string, number>();
+    const found = new Map<string, Generated[]>();
+    for (const line of earlier) {
+      const key = lineKey(line);
+      const n = seen.get(key) || 0;
+      seen.set(key, n + 1);
+      const match = byKey.get(key)?.[n];
+      if (match !== undefined) found.set(key, [...(found.get(key) || []), { earlier: line, current: match }]);
+    }
+    for (const [key, list] of found) if (!map.has(key)) map.set(key, list);
+  }
+  return map;
+}
+
+const spanKey = (span: BoldSpan) => `${span.at}:${span.text}`;
+
+function coveredBy(line: string) {
+  const spans = boldSpans(line);
+  return (span: BoldSpan) => spans.some((other) => other.at < span.at + span.text.length && span.at < other.at + other.text.length);
+}
+
+/** Keywords the tool bolded everywhere they occur, which is how it marked them. */
+function markedKeywords(saved: string, candidates: string[]) {
+  return candidates.filter((term) => {
+    const key = keywordKey(term);
+    if (!key) return false;
+    const re = new RegExp(`\\*\\*${escapeRegExp(term)}\\*\\*`, "i");
+    return re.test(saved) && boldKeywordsInMarkdown(saved, [term]) === saved;
+  });
+}
+
+type BoldFix = { generated: Map<string, Generated[]>; candidates: string[]; untouched?: string };
+
+/**
+ * Removes bold that earlier versions added to a baseline. Only ** markers change;
+ * wording and any bold the tool cannot have added are kept.
+ */
+function fixBold(saved: string, { generated, candidates, untouched }: BoldFix): string {
+  if (!saved.trim()) return saved;
+  const stored = new Map<string, string[]>();
+  for (const line of untouched?.split("\n") || []) stored.set(lineKey(line), [...(stored.get(lineKey(line)) || []), line]);
+  const keywords = markedKeywords(saved, candidates);
+  const keywordKeys = new Set(keywords.map(keywordKey));
+  const seen = new Map<string, number>();
+
+  return saved
+    .split("\n")
+    .map((line) => {
+      const key = lineKey(line);
+      const n = seen.get(key) || 0;
+      seen.set(key, n + 1);
+      const options = generated.get(key) || [];
+      const option = options[n] || (options.length && options.every((o) => o.current === options[0].current) ? options[0] : undefined);
+      const original = stored.get(key)?.[n] ?? stored.get(key)?.[0];
+      // Lines the user never edited were written entirely by the tool.
+      const base = original ?? option?.earlier;
+      const sameText = (value: string) => removeBold(value).trim() === removeBold(line).trim();
+      if (base !== undefined && sameText(base) && (!option || sameText(option.current))) {
+        const target = option && (!original || original.trim() === option.earlier.trim()) ? option.current : base;
+        const asWritten = line.trim();
+        const generatedForm =
+          asWritten === base.trim() ||
+          asWritten === boldKeywordsInMarkdown(base, candidates).trim() ||
+          (option && (asWritten === option.earlier.trim() || asWritten === boldKeywordsInMarkdown(option.earlier, candidates).trim()));
+        if (generatedForm && target !== base) {
+          const indent = line.match(/^\s*/)![0];
+          const tail = line.slice(line.trimEnd().length);
+          return indent + target.trim() + tail;
+        }
+        const keep = coveredBy(target);
+        const added = new Set(boldSpans(base).concat(option ? boldSpans(option.earlier) : []).map(spanKey));
+        return unwrapBold(line, (span) => !keep(span) && (original !== undefined || added.has(spanKey(span)) || keywordKeys.has(keywordKey(span.text))));
+      }
+      return unwrapBold(line, (span) => keywordKeys.has(keywordKey(span.text)));
+    })
+    .join("\n");
+}
+
+const asksForBold = (item: ChangeItem) => /^c-bold/.test(item.id) || (/^c-group/.test(item.id) && /in bold/.test(item.detail));
+
+function migrateBold(memory: CvToolMemory): CvToolMemory {
+  const done = { ...memory, baselineLayout: BASELINE_LAYOUT };
+  const tailored = memory.tailored;
+  if (tailored && tailored.changes.some(asksForBold)) {
+    done.tailored = { ...tailored, changes: tailored.changes.filter((item) => !asksForBold(item)) };
+  }
+  done.changes = memory.changes.filter((item) => !asksForBold(item));
+  done.baselineConfirmed = memory.baselineConfirmed.filter((entry) => !/^c-bold/.test(entry.id));
+  if (!memory.sourceCv.trim() || !(memory.baseline || memory.after || memory.editedCv)) return done;
+
+  const generated = generatedLines(memory.sourceCv);
+  const shown = (memory.after || memory.baseline || memory.editedCv).split("\n");
+  // Without any line in common with CV: Original there is nothing reliable to compare with.
+  if (!shown.some((line) => line.trim() && generated.has(lineKey(line)))) return done;
+  const candidates = [
+    ...new Map(
+      [...memory.keywords.map((k) => k.text), ...memory.highlights.map((k) => k.text), ...memory.dismissed, ...phrases(memory.jd)]
+        .map((term) => [keywordKey(term), term.trim()] as const)
+        .filter(([key]) => key),
+    ).values(),
+  ];
+  const untouched = !memory.baselineReviewed && !memory.editedCv.trim() && memory.baseline ? memory.baseline : undefined;
+  if (untouched !== undefined && !memory.legacyTailored && untouched === buildBaseline(memory.sourceCv, false, true).markdown) {
+    // This baseline was never edited, so rebuild it as the tool writes it now.
+    const rebuilt = buildBaseline(memory.sourceCv, false, false).markdown;
+    if (removeBold(memory.after) === removeBold(untouched)) {
+      done.baseline = rebuilt;
+      done.after = rebuilt;
+      done.baselineConfirmed = renameConfirmations(done.baselineConfirmed, memory.after, rebuilt, new Map(), (md) => reviewBaseline(md));
+      return done;
+    }
+  }
+  const fix: BoldFix = { generated, candidates, untouched };
+  done.baseline = fixBold(memory.baseline, fix);
+  done.after = memory.legacyTailored ? memory.after : fixBold(memory.after, fix);
+  done.editedCv = fixBold(memory.editedCv, fix);
+  if (done.after !== memory.after && done.baselineConfirmed.length) {
+    done.baselineConfirmed = renameConfirmations(done.baselineConfirmed, memory.after, done.after, new Map(), (md) => reviewBaseline(md));
+  }
+  return done;
+}
+
+/** Brings CVs saved by an earlier baseline up to date once, keeping the user's edits. */
+export function migrateSavedCvs(memory: CvToolMemory): CvToolMemory {
+  if (memory.baselineLayout === BASELINE_LAYOUT) return memory;
+  const moved = migrateHeadings(memory);
+  try {
+    return migrateBold(moved);
+  } catch {
+    return { ...moved, baselineLayout: BASELINE_LAYOUT };
   }
 }
