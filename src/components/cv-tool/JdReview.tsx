@@ -26,6 +26,7 @@ function classifyLine(line: string, index: number, lines: string[]): JdLine | nu
     trimmed.length <= 72 &&
     !/[.!?]$/.test(trimmed) &&
     /[A-Za-z]/.test(trimmed) &&
+    !/^\d+[.)]\s/.test(trimmed) &&
     trimmed.split(" ").length <= 10 &&
     Boolean(next);
   if (index === 0 && trimmed.length <= 90) return { kind: "h1", text: trimmed };

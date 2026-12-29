@@ -515,6 +515,8 @@ export function CvToolApp({
       setJdEditing(false);
       await refreshKeywords(text, jdUrl);
       setStatus(data.message || "Fetched the job description from the URL.");
+    } catch {
+      setStatus("Job URL fetch failed. Try again.");
     } finally {
       setBusy(false);
     }

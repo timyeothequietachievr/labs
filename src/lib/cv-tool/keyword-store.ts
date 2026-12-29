@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { CvKeyword, KeywordLibraryEntry } from "@/lib/cv-tool/keywords";
 import {
+  isNotionRoleUrl,
   normalizeRoleUrl,
   roleIdentityFromJd,
   sameEmployer,
@@ -93,13 +94,43 @@ function uniqueJobs(jobs: KeywordLibraryEntry[]) {
   });
 }
 
+function contentWords(jd: string) {
+  return new Set((jd || "").toLowerCase().match(/\p{L}{4,}/gu) || []);
+}
+
+/**
+ * The Job URL field can hold a new link before it is fetched, so an older job
+ * description may have been saved under this page. Accept the page match unless
+ * both the title and most of the wording differ.
+ */
+function notionPageCompatible(job: KeywordLibraryEntry, title: string, jd: string) {
+  if (!title || !job.title || sameText(job.title, title)) return true;
+  const saved = contentWords(job.jd);
+  const current = contentWords(jd);
+  const smaller = Math.min(saved.size, current.size);
+  if (!smaller) return false;
+  let shared = 0;
+  for (const word of current) if (saved.has(word)) shared += 1;
+  return shared / smaller >= 0.7;
+}
+
 export function matchRole(
   jobs: KeywordLibraryEntry[],
   input: { url: string; jd: string },
 ): RoleMatch {
   const identity = roleIdentityFromJd(input.jd);
   const url = normalizeRoleUrl(input.url);
-  const hydrated = jobs.map(hydrate);
+  let hydrated = jobs.map(hydrate);
+
+  if (isNotionRoleUrl(url)) {
+    const pageHits = uniqueJobs(
+      hydrated.filter((job) => (job.urls || []).includes(url) && notionPageCompatible(job, identity.title, input.jd)),
+    );
+    if (pageHits.length > 1) return { status: "ambiguous" };
+    if (pageHits.length === 1) return { status: "matched", job: pageHits[0] };
+    // Roles saved for other Notion pages keep their own keywords.
+    hydrated = hydrated.filter((job) => !(job.urls || []).some(isNotionRoleUrl));
+  }
 
   const reqHits = identity.requisitionId
     ? hydrated.filter((job) => sameText(job.requisitionId || "", identity.requisitionId))
@@ -168,8 +199,12 @@ export async function saveKeywordLibraryEntry(input: {
   const identity = roleIdentityFromJd(input.jd);
   const url = normalizeRoleUrl(input.url);
   const existing = match.status === "matched" ? match.job : null;
+  let id = existing?.id || roleId(identity, input.url, input.jd);
+  if (!existing && isNotionRoleUrl(url) && store.jobs.some((job) => job.id === id)) {
+    id = createHash("sha256").update(`${url}\n${identity.title.toLowerCase()}`).digest("hex").slice(0, 16);
+  }
   const entry: KeywordLibraryEntry = {
-    id: existing?.id || roleId(identity, input.url, input.jd),
+    id,
     url: existing?.url || input.url.trim(),
     urls: [...new Set([...(existing?.urls || []), url].filter(Boolean))],
     requisitionId: identity.requisitionId || existing?.requisitionId || "",

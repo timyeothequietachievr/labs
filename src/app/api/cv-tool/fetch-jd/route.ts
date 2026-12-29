@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { requireCvAdmin } from "@/lib/cv-tool/auth";
 import { loadSampleJdFixture } from "@/lib/cv-tool/fixtures";
 import { fetchCvJobDescription } from "@/lib/cv-tool/fetch-jd";
+import { loadJobDescriptionFromNotion, NotionCvError } from "@/lib/cv-tool/notion-import";
+import { notionPageIdFromUrl } from "@/lib/cv-tool/notion-url";
+
+export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
@@ -14,6 +18,25 @@ export async function POST(request: Request) {
   const url = body.url?.trim() || "";
   if (!url) {
     return NextResponse.json({ error: "Paste a job URL first." }, { status: 400 });
+  }
+
+  const notionId = notionPageIdFromUrl(url);
+  if (notionId) {
+    try {
+      const text = await loadJobDescriptionFromNotion(notionId);
+      return NextResponse.json(
+        { text, source: "notion" },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    } catch (error) {
+      if (error instanceof NotionCvError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      return NextResponse.json(
+        { error: "Could not load the job description from Notion. Try again." },
+        { status: 502 },
+      );
+    }
   }
 
   const fetched = await fetchCvJobDescription(url);

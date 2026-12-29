@@ -1,3 +1,11 @@
+import { notionPageIdFromUrl } from "@/lib/cv-tool/notion-url";
+
+const NOTION_KEY_PREFIX = "https://www.notion.so/";
+
+export function isNotionRoleUrl(normalized: string) {
+  return normalized.startsWith(NOTION_KEY_PREFIX) && Boolean(notionPageIdFromUrl(normalized));
+}
+
 export type RoleIdentity = {
   requisitionId: string;
   employer: string;
@@ -45,6 +53,9 @@ function firstLine(jd: string) {
 export function normalizeRoleUrl(url: string) {
   const trimmed = url.trim();
   if (!trimmed) return "";
+  // Every link to the same Notion page, whatever its host, slug or query, is one key.
+  const notionId = notionPageIdFromUrl(trimmed);
+  if (notionId) return `${NOTION_KEY_PREFIX}${notionId}`;
   try {
     const parsed = new URL(trimmed);
     parsed.hash = "";

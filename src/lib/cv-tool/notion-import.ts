@@ -1,6 +1,11 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { extractText, getDocumentProxy } from "unpdf";
+import { normalizeNotionId as normalizeId, parseNotionId } from "@/lib/cv-tool/notion-url";
+
+import { isHeadingLike, jdHeading, jdLine, stripInlineMarkdown } from "@/lib/cv-tool/plain-markdown";
+
+export { parseNotionId };
 
 const NOTION_VERSION = "2022-06-28";
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -85,48 +90,6 @@ class NotionApiError extends NotionCvError {
   ) {
     super(message, notionStatus === 404 || notionStatus === 400 ? 404 : 502);
   }
-}
-
-function normalizeId(id: string) {
-  const raw = id.replace(/-/g, "").toLowerCase();
-  return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
-}
-
-function idFromSegment(segment: string): string | null {
-  const match = segment.match(
-    /(?:^|-)([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|[a-f0-9]{32})$/i,
-  );
-  return match ? normalizeId(match[1]) : null;
-}
-
-/** Extract a database or page ID from notion.so, notion.site, or app.notion.com links. */
-export function parseNotionId(input: string): string | null {
-  const raw = input.trim();
-  if (/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(raw)) {
-    return normalizeId(raw);
-  }
-  try {
-    const url = new URL(raw);
-    const host = url.hostname.toLowerCase();
-    const allowed = ["notion.so", "notion.site", "notion.com"].some(
-      (domain) => host === domain || host.endsWith(`.${domain}`),
-    );
-    if (!allowed || (url.protocol !== "https:" && url.protocol !== "http:")) return null;
-    // A database link with ?p= opens a specific row.
-    const peek = url.searchParams.get("p");
-    if (peek) {
-      const peekId = idFromSegment(peek);
-      if (peekId) return peekId;
-    }
-    const segments = url.pathname.split("/").filter(Boolean);
-    for (let i = segments.length - 1; i >= 0; i--) {
-      const id = idFromSegment(decodeURIComponent(segments[i]));
-      if (id) return id;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 function plain(rt: RichText[] | undefined) {
@@ -297,20 +260,38 @@ async function extractAttachment(file: NotionFile, pdfBlock = false): Promise<st
   return "";
 }
 
-export async function loadCvFromNotion(input: string, selectedPageId?: string): Promise<NotionCvResult> {
-  const id = parseNotionId(input);
-  if (!id) throw new NotionCvError("Paste a valid Notion database or page URL.", 400);
+type NotionWording = {
+  notConfigured: string;
+  unavailable: (status: number) => string;
+  notFound: string;
+  denied: string;
+};
 
+const CV_WORDING: NotionWording = {
+  notConfigured:
+    "Notion is not configured. Set NOTION_INTEGRATION_TOKEN and share the CV database with the Notion integration.",
+  unavailable: (status) => `Notion could not load the CV (${status}). Try again.`,
+  notFound:
+    "Notion could not open that database or page. Share it with the Notion integration (••• → Connections), then try again.",
+  denied: "Notion rejected access. Check the Notion integration token and share the CV database with it.",
+};
+
+const JD_WORDING: NotionWording = {
+  notConfigured:
+    "Notion is not configured. Set NOTION_INTEGRATION_TOKEN and share the job description page with the Notion integration.",
+  unavailable: (status) => `Notion could not load the job description (${status}). Try again.`,
+  notFound:
+    "Notion could not open that job description page. Share it with the Notion integration (••• → Connections), then try again.",
+  denied:
+    "Notion rejected access. Check the Notion integration token and share the job description page with it.",
+};
+
+function notionClient(wording: NotionWording) {
   const token =
     process.env.NOTION_INTEGRATION_TOKEN ||
     process.env.NOTION_API_KEY ||
     process.env.NOTION_TOKEN;
-  if (!token) {
-    throw new NotionCvError(
-      "Notion is not configured. Set NOTION_INTEGRATION_TOKEN and share the CV database with the Notion integration.",
-      503,
-    );
-  }
+  if (!token) throw new NotionCvError(wording.notConfigured, 503);
 
   async function api<T>(path: string, body?: Record<string, unknown>): Promise<T> {
     const res = await fetch(`https://api.notion.com/v1/${path}`, {
@@ -325,12 +306,11 @@ export async function loadCvFromNotion(input: string, selectedPageId?: string): 
       signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) {
-      let message = `Notion could not load the CV (${res.status}). Try again.`;
+      let message = wording.unavailable(res.status);
       if (res.status === 404 || res.status === 400) {
-        message =
-          "Notion could not open that database or page. Share it with the Notion integration (••• → Connections), then try again.";
+        message = wording.notFound;
       } else if (res.status === 401 || res.status === 403) {
-        message = "Notion rejected access. Check the Notion integration token and share the CV database with it.";
+        message = wording.denied;
       } else if (res.status === 429) {
         message = "Notion is receiving too many requests. Wait a moment and try again.";
       }
@@ -361,6 +341,13 @@ export async function loadCvFromNotion(input: string, selectedPageId?: string): 
   }
 
   const children = (blockId: string) => list<NotionBlock>(`blocks/${blockId}/children`);
+  return { api, list, children };
+}
+
+export async function loadCvFromNotion(input: string, selectedPageId?: string): Promise<NotionCvResult> {
+  const id = parseNotionId(input);
+  if (!id) throw new NotionCvError("Paste a valid Notion database or page URL.", 400);
+  const { api, list, children } = notionClient(CV_WORDING);
 
   async function readPage(page: NotionPage): Promise<{ text: string; blocks: NotionBlock[] }> {
     if (page.archived || page.in_trash) {
@@ -543,4 +530,181 @@ export async function loadCvFromNotion(input: string, selectedPageId?: string): 
   throw new NotionCvError(
     "No CV text was found at that Notion URL. Add the CV to the page or attach a PDF, text, or Markdown file.",
   );
+}
+
+const JD_FIELD = /job\s*des?cription|\bjd\b|\bdescription\b|\bposting\b/i;
+
+function propertyText(prop: Property) {
+  if (prop.type === "rich_text") return plain(prop.rich_text).trim();
+  return "";
+}
+
+/** Split rich text into lines, noting which lines are entirely bold. */
+function richTextLines(rt: RichText[] | undefined) {
+  const lines: { text: string; bold: boolean; seen: boolean }[] = [{ text: "", bold: true, seen: false }];
+  for (const item of rt || []) {
+    (item.plain_text || "").replace(/\r/g, "").split("\n").forEach((part, index) => {
+      if (index > 0) lines.push({ text: "", bold: true, seen: false });
+      const line = lines[lines.length - 1];
+      line.text += part;
+      if (/[\p{L}\p{N}]/u.test(part)) {
+        line.seen = true;
+        if (!item.annotations?.bold) line.bold = false;
+      }
+    });
+  }
+  return lines
+    .filter((line) => line.text.trim())
+    .map((line) => ({ text: line.text.trim(), bold: line.seen && line.bold }));
+}
+
+function jdParagraphLines(rt: RichText[] | undefined) {
+  return richTextLines(rt).map((line) => {
+    const converted = jdLine(line.text);
+    const isPlain = converted && !/^(#|- |\d+[.)] )/.test(converted);
+    if (line.bold && isPlain && isHeadingLike(converted)) return jdHeading(converted);
+    return converted;
+  });
+}
+
+/** Read one Notion page as a job description, with its title first. */
+export async function loadJobDescriptionFromNotion(id: string): Promise<string> {
+  const { api, children } = notionClient(JD_WORDING);
+  try {
+    let page: NotionPage;
+    try {
+      page = await api<NotionPage>(`pages/${id}`);
+    } catch (error) {
+      if (error instanceof NotionApiError && error.notionStatus === 400) {
+        const isDatabase = await api(`databases/${id}`).then(
+          () => true,
+          () => false,
+        );
+        if (isDatabase) {
+          throw new NotionCvError(
+            "That Notion link opens a database. Open the job's own page and paste its link.",
+          );
+        }
+      }
+      throw error;
+    }
+    if (page.archived || page.in_trash) {
+      throw new NotionCvError("That Notion job description page is in the trash or archived.");
+    }
+
+    const files: Array<{ file: NotionFile; pdf: boolean }> = [];
+    const lines: string[] = [];
+    const push = (...items: string[]) => lines.push(...items.filter(Boolean));
+
+    async function walk(items: NotionBlock[], depth: number) {
+      if (depth > 12) throw new NotionCvError("That Notion page has too many nested sections.");
+      let numbered = 0;
+      for (const block of items) {
+        if (block.archived || block.in_trash) continue;
+        const data = payload(block);
+        const type = block.type;
+        numbered = type === "numbered_list_item" ? numbered + 1 : 0;
+        if (type === "child_page" || type === "child_database") continue;
+
+        if (type === "file" || type === "pdf") files.push({ file: data, pdf: type === "pdf" });
+
+        const heading = type.match(/^heading_([1-4])$/);
+        const text = plain(data.rich_text).replace(/\s+/g, " ").trim();
+        if (heading) {
+          push(jdLine(text, "heading", Number(heading[1])));
+        } else if (type === "bulleted_list_item" || type === "to_do") {
+          richTextLines(data.rich_text).forEach((line, index) =>
+            push(jdLine(line.text, index === 0 ? "li" : "p")),
+          );
+        } else if (type === "numbered_list_item") {
+          push(
+            richTextLines(data.rich_text)
+              .map((line, index) => {
+                const body = stripInlineMarkdown(line.text);
+                return body && index === 0 ? `${numbered}. ${body}` : body;
+              })
+              .filter(Boolean)
+              .join(" "),
+          );
+        } else if (type === "table_row") {
+          push(
+            (data.cells || [])
+              .map((cell) => stripInlineMarkdown(plain(cell)))
+              .filter(Boolean)
+              .join(": "),
+          );
+        } else if (type === "code") {
+          push(...plain(data.rich_text).split("\n").map((line) => jdLine(line)));
+        } else if (type === "toggle") {
+          const label = stripInlineMarkdown(text);
+          push(label && isHeadingLike(label) ? jdHeading(label) : label);
+        } else {
+          push(...jdParagraphLines(data.rich_text));
+        }
+
+        if (type === "synced_block" && data.synced_from?.block_id) {
+          await walk(await children(data.synced_from.block_id), depth + 1);
+        } else if (block.has_children) {
+          await walk(await children(block.id), depth + 1);
+        }
+      }
+    }
+
+    await walk(await children(page.id), 0);
+
+    const properties = Object.entries(page.properties || {});
+    let body = lines.join("\n\n").trim();
+
+    // Fall back to a job description property, then an attachment.
+    if (!body) {
+      for (const [name, prop] of properties) {
+        const value = prop.type === "rich_text" && JD_FIELD.test(name) ? propertyText(prop) : "";
+        if (value.length >= 120 || (value && /\n/.test(value))) {
+          body = jdParagraphLines(prop.rich_text).filter(Boolean).join("\n\n");
+          if (body) break;
+        }
+      }
+    }
+    if (!body) {
+      for (const [name, prop] of properties) {
+        if (prop.type !== "files" || /cover letter|\bcv\b|resume|assessment/i.test(name)) continue;
+        for (const file of prop.files || []) files.push({ file, pdf: false });
+      }
+      for (const { file, pdf } of files) {
+        try {
+          const attached = await extractAttachment(file, pdf);
+          body = attached
+            .replace(/\r/g, "")
+            .split("\n")
+            .map((line) => jdLine(line))
+            .filter(Boolean)
+            .join("\n\n");
+          if (body) break;
+        } catch {
+          // Try the next attachment.
+        }
+      }
+    }
+    if (!body) {
+      throw new NotionCvError(
+        "No job description text was found on that Notion page. Add the job description to the page, or paste it here.",
+      );
+    }
+
+    const title = stripInlineMarkdown(pageTitle(page));
+    const parts: string[] = [];
+    if (title && title !== "Untitled") {
+      parts.push(`# ${title}`);
+      // Avoid repeating the title when the body opens with it.
+      const [first, ...rest] = body.split("\n\n");
+      if (rest.length && first.replace(/^#+\s*/, "").toLowerCase() === title.toLowerCase()) {
+        body = rest.join("\n\n");
+      }
+    }
+    parts.push(body);
+    return parts.join("\n\n").slice(0, 40000);
+  } catch (error) {
+    if (error instanceof NotionCvError) throw error;
+    throw new NotionCvError("Could not reach Notion to load the job description. Try again.", 502);
+  }
 }
