@@ -201,6 +201,108 @@ function unique(values: string[]) {
     });
 }
 
+type LineSpan = { start: number; end: number; text: string };
+
+function plainText(value: string) {
+  return value.replace(/\*\*/g, "").replace(/^#+\s+/, "").replace(/^[-•]\s+/, "").trim();
+}
+
+function linesIn(markdown: string, target: SectionTarget): LineSpan[] {
+  const lines = markdown.split("\n");
+  const spans: LineSpan[] = [];
+  let offset = 0;
+  for (const line of lines) {
+    const start = offset;
+    const end = start + line.length;
+    offset = end + 1;
+    if (end <= target.start) continue;
+    if (start >= target.end) break;
+    if (!line.trim()) continue;
+    spans.push({ start, end, text: line });
+  }
+  return spans;
+}
+
+function lineHas(line: LineSpan, phrase: string) {
+  const needle = plainText(phrase).toLowerCase();
+  if (!needle) return false;
+  return plainText(line.text).toLowerCase().includes(needle);
+}
+
+function quotesIn(detail: string) {
+  return unique([...detail.matchAll(/"([^"]+)"/g)].map((match) => match[1])).sort(
+    (a, b) => b.length - a.length,
+  );
+}
+
+function pickLine(lines: LineSpan[], phrase: string, prefer: "heading" | "bullet" | "any") {
+  const matches = lines.filter((line) => lineHas(line, phrase));
+  if (!matches.length) return null;
+  if (prefer === "heading") {
+    const heading = matches.find((line) => /^#{1,6}\s/.test(line.text.trim()));
+    if (heading) return heading;
+  }
+  if (prefer === "bullet") {
+    const bullet = matches.find((line) => /^[-•]\s+/.test(line.text.trim()));
+    if (bullet) return bullet;
+  }
+  return matches[0];
+}
+
+/**
+ * The single heading or bullet a Changes item is about.
+ * Edit still uses locateSection, so saving keeps the whole role or section.
+ */
+export function locateFocusLine(markdown: string, target: SectionTarget, item: FocusItem): SectionTarget {
+  if (target.missing) return target;
+  const lines = linesIn(markdown, target);
+  if (!lines.length) return { ...target, end: target.start };
+
+  const quotes = quotesIn(item.detail);
+  const titleItem = /title/i.test(item.id) || /role heading is/i.test(item.detail);
+  let chosen: LineSpan | null = null;
+
+  for (const quote of quotes) {
+    chosen = pickLine(lines, quote, titleItem ? "heading" : "bullet");
+    if (chosen) break;
+  }
+
+  if (!chosen && item.id.startsWith("q-metric-")) {
+    const bullets = lines.filter((line) => /^[-•]\s+/.test(line.text.trim()));
+    chosen = bullets[bullets.length - 1] || null;
+  }
+
+  if (!chosen && (item.id === "c-dates" || item.id.startsWith("c-dates-"))) {
+    chosen =
+      lines.find((line) => {
+        DATE.lastIndex = 0;
+        const hit = DATE.test(plainText(line.text));
+        DATE.lastIndex = 0;
+        return hit;
+      }) || null;
+  }
+
+  if (!chosen && (item.id === "c-contact" || item.id === "q-contact" || item.id === "q-portfolio")) {
+    chosen = lines.find((line) => !/^#{1,6}\s/.test(line.text.trim())) || null;
+  }
+
+  if (!chosen && item.id.startsWith("c-bold")) {
+    chosen =
+      lines.find((line) => {
+        METRIC.lastIndex = 0;
+        const hit = METRIC.test(plainText(line.text));
+        METRIC.lastIndex = 0;
+        return hit;
+      }) || null;
+  }
+
+  if (!chosen) {
+    chosen = lines.find((line) => /^#{1,6}\s/.test(line.text.trim())) || lines[0];
+  }
+
+  return { ...target, start: chosen.start, end: chosen.end, whole: false };
+}
+
 export function focusTerms(markdown: string, target: SectionTarget, item: FocusItem): string[] {
   if (target.missing) return [];
   const text = markdown.slice(target.start, target.end).replace(/\*\*/g, "").replace(/\r/g, "");

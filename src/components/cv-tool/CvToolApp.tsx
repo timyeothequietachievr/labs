@@ -40,7 +40,9 @@ import {
 import type { ChangesFilter } from "@/lib/cv-tool/change-groups";
 import { BASELINE_LAYOUT, migrateSavedCvs } from "@/lib/cv-tool/baseline-migration";
 import {
+  applyProjectOnlyPreview,
   applyRolePreviewMarkdown,
+  dropPreviewQuestions,
   isRolePreview,
   mergePreviewReview,
   previewMatches,
@@ -302,11 +304,28 @@ export function CvToolApp({
         if (!isRolePreview(preview) || cancelled) return;
         rolePreview.current = preview;
         const doneKey = `labs.cv-tool.role-preview.${preview.id}`;
-        if (window.localStorage.getItem(doneKey)) return;
+        const revisionKey = preview.revision ? `${doneKey}.${preview.revision}` : "";
+        const alreadyApplied = Boolean(window.localStorage.getItem(doneKey));
+        if (alreadyApplied && (!revisionKey || window.localStorage.getItem(revisionKey))) return;
         const current = readCvToolMemory();
         if (!current?.after.trim()) return;
         if (!previewMatches(current.cvNotionUrl || "", current.after, preview)) return;
         if (reimport?.id && !window.localStorage.getItem(`labs.cv-tool.reimport.${reimport.id}`)) return;
+
+        if (alreadyApplied) {
+          const nextAfter = applyProjectOnlyPreview(current.after, preview);
+          const nextBaseline = current.baseline ? applyProjectOnlyPreview(current.baseline, preview) : nextAfter;
+          const nextEdited = current.editedCv ? applyProjectOnlyPreview(current.editedCv, preview) : nextAfter;
+          setBaseline(nextBaseline);
+          setAfter(nextAfter);
+          setEditedCv(nextEdited);
+          setQuestions(dropPreviewQuestions(current.questions, preview));
+          if (revisionKey) window.localStorage.setItem(revisionKey, "done");
+          setStatus(
+            "Dollar value and standard questions now apply only to project bullets. Responsibility bullets keep their scale questions. The earlier backup was left as it was.",
+          );
+          return;
+        }
 
         const backupKey = `labs.cv-tool.memory.backup.${preview.id}`;
         if (!window.localStorage.getItem(backupKey)) {
@@ -328,6 +347,7 @@ export function CvToolApp({
         setAfterOpen(true);
         setTailoredOpen(false);
         window.localStorage.setItem(doneKey, "done");
+        if (revisionKey) window.localStorage.setItem(revisionKey, "done");
         setStatus(
           "Applied the proposed Telstra Health, ROI and GraysOnline rewrites for review. The previous baseline was saved as a backup. IDP wording was left as it was.",
         );
@@ -625,7 +645,7 @@ export function CvToolApp({
             ? mergePreviewReview(review.changes, review.questions, preview, review.confirmed)
             : { changes: review.changes, questions: review.questions };
         heldChanges = held.changes;
-        heldQuestions = held.questions;
+        heldQuestions = preview ? dropPreviewQuestions(held.questions, preview) : held.questions;
         setAfter(markdown);
         setBaseline(markdown);
         setEditedCv(markdown);

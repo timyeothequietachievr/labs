@@ -8,6 +8,10 @@ export type RolePreview = {
   roles: { employer: string; bullets: RolePreviewBullet[] }[];
   changes: ChangeItem[];
   questions: QuestionItem[];
+  /** One-time follow-up for a preview that was already applied. */
+  revision?: string;
+  /** Question ids the follow-up removes. */
+  dropQuestionIds?: string[];
 };
 
 function plainBullet(line: string) {
@@ -56,6 +60,50 @@ export function applyRolePreviewMarkdown(markdown: string, preview: RolePreview)
   return lines.join("\n");
 }
 
+function leadInOf(line: string) {
+  const match = plainBullet(line).match(/^([^:]{2,70}):\s+\S/);
+  return match ? match[1].trim() : "";
+}
+
+function stripProjectPlaceholders(line: string) {
+  return line
+    .replace(/\s*Standard:\s*\[INSERT[^\]]*\]\.?/g, "")
+    .replace(/\s*Dollar value:\s*\[INSERT[^\]]*\]\.?/g, "")
+    .replace(/[ \t]+$/g, "");
+}
+
+/**
+ * Removes dollar-value and standard placeholders from responsibility bullets
+ * named in the preview. A line Tim rewrote past that lead-in stays as he left it.
+ * Placeholders he already replaced stay too. Project bullets are copied through.
+ */
+export function applyProjectOnlyPreview(markdown: string, preview: RolePreview) {
+  const lines = markdown.split("\n");
+  for (const role of preview.roles) {
+    const responsibility = new Set(
+      role.bullets
+        .filter((bullet) => !/dollar value|standard:/i.test(bullet.line))
+        .map((bullet) => leadInOf(bullet.line))
+        .filter(Boolean),
+    );
+    if (!responsibility.size) continue;
+    for (const range of roleRanges(lines, role.employer)) {
+      for (let index = range.start + 1; index < range.end; index++) {
+        const lead = leadInOf(lines[index]);
+        if (!responsibility.has(lead)) continue;
+        lines[index] = stripProjectPlaceholders(lines[index]);
+      }
+    }
+  }
+  return lines.join("\n");
+}
+
+export function dropPreviewQuestions(questions: QuestionItem[], preview: RolePreview) {
+  const drop = new Set(preview.dropQuestionIds || []);
+  if (!drop.size) return questions;
+  return questions.filter((item) => !drop.has(item.id));
+}
+
 export function mergePreviewReview(
   changes: ChangeItem[],
   questions: QuestionItem[],
@@ -86,6 +134,9 @@ export function isRolePreview(value: unknown): value is RolePreview {
     typeof preview.notionUrlIncludes === "string" &&
     Array.isArray(preview.roles) &&
     Array.isArray(preview.changes) &&
-    Array.isArray(preview.questions)
+    Array.isArray(preview.questions) &&
+    (preview.revision === undefined || typeof preview.revision === "string") &&
+    (preview.dropQuestionIds === undefined ||
+      (Array.isArray(preview.dropQuestionIds) && preview.dropQuestionIds.every((id) => typeof id === "string")))
   );
 }

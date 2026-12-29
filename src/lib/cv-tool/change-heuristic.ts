@@ -36,7 +36,7 @@ export function heuristicName(id: string, text: string) {
   if (id.startsWith("q-gap-")) return "Skills";
 
   const value = text.toLowerCase();
-  if (/dollar value|revenue gained|money saved/.test(value)) return "Dollar value";
+  if (/dollar value|revenue gained|money saved/.test(value)) return "Missing dollar value";
   if (/\bstandard\b/.test(value)) return "Standard";
   if (/most senior title|title she finished|title he finished|title they finished/.test(value)) return "Most senior title";
   if (/leadership line|leadership heading|led team of/.test(value)) return "Leadership heading";

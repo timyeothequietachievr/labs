@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { CvMarkdown } from "@/lib/cv-tool/markdown";
-import { focusTerms, locateSection, type FocusItem } from "@/lib/cv-tool/section-focus";
+import { focusTerms, locateFocusLine, locateSection, type FocusItem } from "@/lib/cv-tool/section-focus";
 
 export function CvSectionView({
   markdown,
@@ -59,12 +59,15 @@ export function CvSectionView({
   }
 
   const target = locateSection(markdown, focus.section, focus.id);
-  const before = markdown.slice(0, target.start);
-  const selected = markdown.slice(target.start, target.end);
-  const after = markdown.slice(target.end);
-  const terms = focusTerms(markdown, target, focus);
+  // Edit keeps the role or section. The highlight wraps only the line the item is about.
+  const highlight = editing ? target : locateFocusLine(markdown, target, focus);
+  const before = markdown.slice(0, highlight.start);
+  const selected = markdown.slice(highlight.start, highlight.end);
+  const after = markdown.slice(highlight.end);
+  const terms = focusTerms(markdown, highlight, focus);
   const done = focus.bucket === "done";
   const rows = Math.min(16, Math.max(4, draft.split("\n").length + 1));
+  const highlightLine = selected.replace(/\*\*/g, "").replace(/^#+\s+/, "").replace(/^[-•]\s+/, "").trim();
 
   return (
     <div ref={container} className="min-h-0 flex-1 overflow-auto p-3" aria-label={label}>
@@ -72,10 +75,11 @@ export function CvSectionView({
       <div
         ref={highlighted}
         data-cv-highlight={focus.section}
+        data-cv-highlight-line={highlightLine || undefined}
         data-cv-highlight-status={done ? "done" : "pending"}
         data-cv-missing={target.missing ? "true" : undefined}
         role="region"
-        aria-label={`${focus.section} in ${label}`}
+        aria-label={`${highlightLine || focus.section} in ${label}`}
         className={`my-3 rounded-[6px] border-2 p-3 ${
           done ? "border-green-600 bg-green-100/70" : "border-red-600 bg-red-100/70"
         } ${target.missing ? "border-dashed" : ""}`}
