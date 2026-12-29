@@ -1,3 +1,4 @@
+import { changeEyebrow } from "./change-heuristic";
 import { cvOutline, isSummaryHeading } from "./cv-structure";
 import type { ChangeBucket, ChangeItem, QuestionItem, RuleSource } from "./types";
 
@@ -93,33 +94,95 @@ function questionSection(item: QuestionItem) {
   return SECTION_WHOLE_CV;
 }
 
-export type GroupedQuestion = { id: string; number: number; text: string; source: RuleSource };
-export type GroupedChange = { id: string; label: string; detail: string; source: RuleSource };
+export type GroupedQuestion = { id: string; number: number; text: string; source: RuleSource; heuristic: string };
+export type GroupedChange = { id: string; label: string; detail: string; source: RuleSource; heuristic: string };
+
+export type ChangeBulletGroup = {
+  label: string;
+  answer: GroupedQuestion[];
+  check: GroupedChange[];
+  done: GroupedChange[];
+};
 
 export type ChangeGroup = {
   section: string;
   answer: GroupedQuestion[];
   check: GroupedChange[];
   done: GroupedChange[];
+  bullets: ChangeBulletGroup[];
 };
+
+function plainLine(line: string) {
+  return line.replace(/\*\*/g, "").replace(/^[-•]\s+/, "").trim();
+}
+
+/** Project lead-in of a bullet, the words before the first colon. */
+export function bulletLeadIn(line: string) {
+  const match = plainLine(line).match(/^([^:]{2,70}):\s+\S/);
+  if (!match || /https?/i.test(match[1])) return "";
+  return match[1].trim();
+}
+
+/** Title and leadership lines describe the role, so their items stay at the role level. */
+function roleLevelLeadIn(lead: string) {
+  return /^(?:led team\b|leading\b)/i.test(lead);
+}
+
+function roleLeadIns(markdown: string) {
+  const byRole = new Map<string, string[]>();
+  for (const section of cvOutline(markdown).sections) {
+    for (const role of section.roles) {
+      const leads: string[] = [];
+      for (const line of role.body) {
+        if (!/^[-•]\s+/.test(line.trim())) continue;
+        const lead = bulletLeadIn(line);
+        if (lead && !roleLevelLeadIn(lead) && !leads.includes(lead)) leads.push(lead);
+      }
+      if (leads.length) byRole.set(role.label, leads);
+    }
+  }
+  return byRole;
+}
+
+function bulletFor(text: string, leads: string[]) {
+  const lower = text.toLowerCase();
+  let best = "";
+  for (const lead of leads) {
+    if (lower.includes(lead.toLowerCase()) && lead.length > best.length) best = lead;
+  }
+  return best;
+}
 
 export function groupChanges(markdown: string, changes: ChangeItem[], questions: QuestionItem[]) {
   const groups = new Map<string, ChangeGroup>();
   const group = (section: string) => {
     let found = groups.get(section);
     if (!found) {
-      found = { section, answer: [], check: [], done: [] };
+      found = { section, answer: [], check: [], done: [], bullets: [] };
       groups.set(section, found);
     }
     return found;
   };
 
   for (const item of changes) {
-    const entry = { id: item.id, label: item.label, detail: item.detail, source: item.source };
-    group(changeSection(item))[changeBucket(item)].push(entry);
+    const bucket = changeBucket(item);
+    const entry = {
+      id: item.id,
+      label: item.label,
+      detail: item.detail,
+      source: item.source,
+      heuristic: changeEyebrow(item.source, item.id, `${item.label} ${item.detail}`, bucket),
+    };
+    group(changeSection(item))[bucket].push(entry);
   }
   for (const item of questions) {
-    group(questionSection(item)).answer.push({ id: item.id, number: 0, text: item.question, source: item.source });
+    group(questionSection(item)).answer.push({
+      id: item.id,
+      number: 0,
+      text: item.question,
+      source: item.source,
+      heuristic: changeEyebrow(item.source, item.id, item.question, "answer"),
+    });
   }
 
   const order = cvSectionOrder(markdown);
@@ -132,18 +195,58 @@ export function groupChanges(markdown: string, changes: ChangeItem[], questions:
     return index === -1 ? order.length : index;
   };
   const sorted = [...groups.values()].sort((a, b) => rank(a.section) - rank(b.section));
+  const leadsByRole = roleLeadIns(markdown);
+
+  for (const item of sorted) {
+    const leads =
+      leadsByRole.get(item.section) ||
+      [...leadsByRole.entries()].find(([label]) => label.toLowerCase() === item.section.toLowerCase())?.[1] ||
+      [];
+    if (!leads.length) continue;
+    const bullets = new Map<string, ChangeBulletGroup>();
+    const bullet = (label: string) => {
+      let found = bullets.get(label);
+      if (!found) {
+        found = { label, answer: [], check: [], done: [] };
+        bullets.set(label, found);
+      }
+      return found;
+    };
+    const take = <T,>(list: T[], text: (entry: T) => string, place: (group: ChangeBulletGroup, entry: T) => void) => {
+      const kept: T[] = [];
+      for (const entry of list) {
+        const label = bulletFor(text(entry), leads);
+        if (label) place(bullet(label), entry);
+        else kept.push(entry);
+      }
+      return kept;
+    };
+    item.answer = take(item.answer, (entry) => entry.text, (group, entry) => group.answer.push(entry));
+    item.check = take(item.check, (entry) => `${entry.label} ${entry.detail}`, (group, entry) => group.check.push(entry));
+    item.done = take(item.done, (entry) => `${entry.label} ${entry.detail}`, (group, entry) => group.done.push(entry));
+    item.bullets = leads.map((label) => bullets.get(label)).filter((group): group is ChangeBulletGroup => Boolean(group));
+  }
 
   let number = 0;
   for (const item of sorted) {
     for (const question of item.answer) question.number = ++number;
+    for (const bullet of item.bullets) {
+      for (const question of bullet.answer) question.number = ++number;
+    }
   }
 
   return {
     groups: sorted,
     counts: {
       all: changes.length + questions.length,
-      check: sorted.reduce((sum, item) => sum + item.check.length, 0),
-      done: sorted.reduce((sum, item) => sum + item.done.length, 0),
+      check: sorted.reduce(
+        (sum, item) => sum + item.check.length + item.bullets.reduce((inner, bullet) => inner + bullet.check.length, 0),
+        0,
+      ),
+      done: sorted.reduce(
+        (sum, item) => sum + item.done.length + item.bullets.reduce((inner, bullet) => inner + bullet.done.length, 0),
+        0,
+      ),
       answer: questions.length,
     } satisfies Record<ChangesFilter, number>,
   };

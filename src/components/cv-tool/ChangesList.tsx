@@ -4,12 +4,13 @@ import { useMemo } from "react";
 import {
   CHANGES_FILTERS,
   groupChanges,
+  type ChangeBulletGroup,
   type ChangeGroup,
   type ChangesFilter,
   type GroupedChange,
 } from "@/lib/cv-tool/change-groups";
 import type { FocusItem } from "@/lib/cv-tool/section-focus";
-import type { ChangeItem, QuestionItem, RuleSource } from "@/lib/cv-tool/types";
+import type { ChangeItem, QuestionItem } from "@/lib/cv-tool/types";
 
 type Navigation = {
   onSelect?: (item: FocusItem) => void;
@@ -50,10 +51,6 @@ function CardContent({
       {children}
     </button>
   );
-}
-
-function sourceLabel(source: RuleSource) {
-  return source === "tim" ? "Tim recommends" : "Jobbie recommends";
 }
 
 function ConfirmButton({ id, onConfirm }: { id: string; onConfirm?: (id: string) => void }) {
@@ -97,7 +94,12 @@ function ChangeCard({
       }}
     >
       <CardContent item={focus} navigation={navigation}>
-        <span className={`block text-[11px] font-bold tracking-wide uppercase ${bucket === "done" ? "text-green-800" : "text-red-800"}`}>{sourceLabel(item.source)}</span>
+        <span
+          className={`block text-[11px] font-bold tracking-wide ${item.source === "jobbie" ? "uppercase" : ""} ${bucket === "done" ? "text-green-800" : "text-red-800"}`}
+          data-heuristic={item.heuristic}
+        >
+          {item.heuristic}
+        </span>
         <span className="block text-sm font-semibold text-charcoal">{item.label}</span>
         <span className="block text-xs text-warm-700">{item.detail}</span>
       </CardContent>
@@ -128,6 +130,82 @@ function Subgroup({
   );
 }
 
+function bucketVisible(
+  group: { answer: { length: number }; check: { length: number }; done: { length: number } },
+  filter: ChangesFilter,
+) {
+  const showAnswer = (filter === "all" || filter === "answer") && group.answer.length > 0;
+  const showCheck = (filter === "all" || filter === "check") && group.check.length > 0;
+  const showDone = (filter === "all" || filter === "done") && group.done.length > 0;
+  return { showAnswer, showCheck, showDone, any: showAnswer || showCheck || showDone };
+}
+
+function BucketLists({
+  group,
+  section,
+  filter,
+  onConfirm,
+  navigation,
+}: {
+  group: ChangeBulletGroup | ChangeGroup;
+  section: string;
+  filter: ChangesFilter;
+  onConfirm?: (id: string) => void;
+  navigation: Navigation;
+}) {
+  const { showAnswer, showCheck, showDone } = bucketVisible(group, filter);
+  return (
+    <>
+      {showAnswer ? (
+        <Subgroup title="Needs your answer" tone="text-red-800" count={group.answer.length}>
+          {group.answer.map((item) => {
+            const focus = { id: item.id, section, detail: item.text, bucket: "answer" as const };
+            return (
+              <li
+                key={item.id}
+                className={`flex gap-2 ${cardClass(navigation, item.id, false)}`}
+                data-question-id={item.id}
+                onClick={(event) => {
+                  if (event.detail !== 0 && window.getSelection()?.toString()) return;
+                  navigation.onSelect?.(focus);
+                }}
+              >
+                <span className="font-display text-sm font-semibold text-red-800 tabular-nums">{item.number}.</span>
+                <div className="min-w-0 flex-1">
+                  <CardContent item={focus} navigation={navigation}>
+                    <span
+                      className={`block text-[11px] font-bold tracking-wide text-red-800 ${item.source === "jobbie" ? "uppercase" : ""}`}
+                      data-heuristic={item.heuristic}
+                    >
+                      {item.heuristic}
+                    </span>
+                    <span className="block text-sm text-warm-700">{item.text}</span>
+                  </CardContent>
+                  <ConfirmButton id={item.id} onConfirm={onConfirm} />
+                </div>
+              </li>
+            );
+          })}
+        </Subgroup>
+      ) : null}
+      {showCheck ? (
+        <Subgroup title="Check these" tone="text-red-800" count={group.check.length}>
+          {group.check.map((item) => (
+            <ChangeCard key={item.id} item={item} section={section} bucket="check" navigation={navigation} onConfirm={onConfirm} />
+          ))}
+        </Subgroup>
+      ) : null}
+      {showDone ? (
+        <Subgroup title="Done for you" tone="text-green-800" count={group.done.length}>
+          {group.done.map((item) => (
+            <ChangeCard key={item.id} item={item} section={section} bucket="done" navigation={navigation} />
+          ))}
+        </Subgroup>
+      ) : null}
+    </>
+  );
+}
+
 function GroupView({
   group,
   filter,
@@ -139,55 +217,22 @@ function GroupView({
   onConfirm?: (id: string) => void;
   navigation: Navigation;
 }) {
-  const showAnswer = (filter === "all" || filter === "answer") && group.answer.length > 0;
-  const showCheck = (filter === "all" || filter === "check") && group.check.length > 0;
-  const showDone = (filter === "all" || filter === "done") && group.done.length > 0;
-  if (!showAnswer && !showCheck && !showDone) return null;
+  const roleVisible = bucketVisible(group, filter).any;
+  const bullets = group.bullets.filter((bullet) => bucketVisible(bullet, filter).any);
+  if (!roleVisible && bullets.length === 0) return null;
   return (
     <section className="border-t border-paper-200 pt-3 first:border-t-0 first:pt-0" data-change-group={group.section}>
       <h3 className="font-display text-[15px] leading-snug font-semibold text-charcoal">{group.section}</h3>
       <div className="mt-2 space-y-3">
-        {showAnswer ? (
-          <Subgroup title="Needs your answer" tone="text-red-800" count={group.answer.length}>
-            {group.answer.map((item) => {
-              const focus = { id: item.id, section: group.section, detail: item.text, bucket: "answer" as const };
-              return (
-                <li
-                  key={item.id}
-                  className={`flex gap-2 ${cardClass(navigation, item.id, false)}`}
-                  data-question-id={item.id}
-                  onClick={(event) => {
-                    if (event.detail !== 0 && window.getSelection()?.toString()) return;
-                    navigation.onSelect?.(focus);
-                  }}
-                >
-                  <span className="font-display text-sm font-semibold text-red-800 tabular-nums">{item.number}.</span>
-                  <div className="min-w-0 flex-1">
-                    <CardContent item={focus} navigation={navigation}>
-                      <span className="block text-[11px] font-bold tracking-wide text-red-800 uppercase">{sourceLabel(item.source)}</span>
-                      <span className="block text-sm text-warm-700">{item.text}</span>
-                    </CardContent>
-                    <ConfirmButton id={item.id} onConfirm={onConfirm} />
-                  </div>
-                </li>
-              );
-            })}
-          </Subgroup>
+        {roleVisible ? (
+          <BucketLists group={group} section={group.section} filter={filter} onConfirm={onConfirm} navigation={navigation} />
         ) : null}
-        {showCheck ? (
-          <Subgroup title="Check these" tone="text-red-800" count={group.check.length}>
-              {group.check.map((item) => (
-                <ChangeCard key={item.id} item={item} section={group.section} bucket="check" navigation={navigation} onConfirm={onConfirm} />
-            ))}
-          </Subgroup>
-        ) : null}
-        {showDone ? (
-          <Subgroup title="Done for you" tone="text-green-800" count={group.done.length}>
-            {group.done.map((item) => (
-              <ChangeCard key={item.id} item={item} section={group.section} bucket="done" navigation={navigation} />
-            ))}
-          </Subgroup>
-        ) : null}
+        {bullets.map((bullet) => (
+          <div key={bullet.label} className="space-y-2" data-bullet-group={bullet.label}>
+            <h4 className="text-[13px] font-semibold text-charcoal">{bullet.label}</h4>
+            <BucketLists group={bullet} section={group.section} filter={filter} onConfirm={onConfirm} navigation={navigation} />
+          </div>
+        ))}
       </div>
     </section>
   );
