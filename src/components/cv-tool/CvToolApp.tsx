@@ -39,6 +39,13 @@ import {
 } from "@/lib/cv-tool/memory";
 import type { ChangesFilter } from "@/lib/cv-tool/change-groups";
 import { BASELINE_LAYOUT, migrateSavedCvs } from "@/lib/cv-tool/baseline-migration";
+import {
+  applyRolePreviewMarkdown,
+  isRolePreview,
+  mergePreviewReview,
+  previewMatches,
+  type RolePreview,
+} from "@/lib/cv-tool/role-preview";
 import { reviewBaseline, reviewFingerprint } from "@/lib/cv-tool/review";
 import type {
   BaselineResult,
@@ -160,6 +167,7 @@ export function CvToolApp({
   const [sourceEditing, setSourceEditing] = useState(false);
   const [copiedVersion, setCopiedVersion] = useState<ReviewedVersion | null>(null);
   const copiedTimer = useRef<number | null>(null);
+  const rolePreview = useRef<RolePreview | null>(null);
   const keywordsRowRef = useRef<HTMLDivElement>(null);
   const keywordsDrag = useRef<{ startX: number; startWidth: number; maxWidth: number } | null>(null);
 
@@ -281,6 +289,58 @@ export function CvToolApp({
     baselineReviewed,
     baselineConfirmed,
   ]);
+
+  useEffect(() => {
+    if (!memoryReady) return;
+    let cancelled = false;
+
+    async function applyPreview() {
+      try {
+        const res = await fetch("/api/cv-tool/role-preview", { cache: "no-store" });
+        if (!res.ok) return;
+        const preview = (await res.json()) as unknown;
+        if (!isRolePreview(preview) || cancelled) return;
+        rolePreview.current = preview;
+        const doneKey = `labs.cv-tool.role-preview.${preview.id}`;
+        if (window.localStorage.getItem(doneKey)) return;
+        const current = readCvToolMemory();
+        if (!current?.after.trim()) return;
+        if (!previewMatches(current.cvNotionUrl || "", current.after, preview)) return;
+        if (reimport?.id && !window.localStorage.getItem(`labs.cv-tool.reimport.${reimport.id}`)) return;
+
+        const backupKey = `labs.cv-tool.memory.backup.${preview.id}`;
+        if (!window.localStorage.getItem(backupKey)) {
+          const raw = window.localStorage.getItem(CV_TOOL_MEMORY_KEY);
+          if (raw) window.localStorage.setItem(backupKey, raw);
+        }
+
+        const nextAfter = applyRolePreviewMarkdown(current.after, preview);
+        const nextBaseline = current.baseline ? applyRolePreviewMarkdown(current.baseline, preview) : nextAfter;
+        const nextEdited = current.editedCv ? applyRolePreviewMarkdown(current.editedCv, preview) : nextAfter;
+        const held = mergePreviewReview(current.changes, current.questions, preview, current.baselineConfirmed);
+        setBaseline(nextBaseline);
+        setAfter(nextAfter);
+        setEditedCv(nextEdited);
+        setChanges(held.changes);
+        setQuestions(held.questions);
+        setMode("baseline");
+        setBeforeOpen(false);
+        setAfterOpen(true);
+        setTailoredOpen(false);
+        window.localStorage.setItem(doneKey, "done");
+        setStatus(
+          "Applied the proposed Telstra Health, ROI and GraysOnline rewrites for review. The previous baseline was saved as a backup. IDP wording was left as it was.",
+        );
+      } catch {
+        // The saved CV stays as it is if the one-off preview cannot be read.
+      }
+    }
+
+    void applyPreview();
+    return () => {
+      cancelled = true;
+    };
+  }, [memoryReady, reimport?.id]);
 
   useEffect(() => {
     return () => {
@@ -556,12 +616,21 @@ export function CvToolApp({
     setStatus("");
     try {
       const review = await requestReview(version, markdown);
+      let heldChanges = review.changes;
+      let heldQuestions = review.questions;
       if (version === "baseline") {
+        const preview = rolePreview.current;
+        const held =
+          preview && previewMatches(cvNotionUrl, markdown, preview)
+            ? mergePreviewReview(review.changes, review.questions, preview, review.confirmed)
+            : { changes: review.changes, questions: review.questions };
+        heldChanges = held.changes;
+        heldQuestions = held.questions;
         setAfter(markdown);
         setBaseline(markdown);
         setEditedCv(markdown);
-        setChanges(review.changes);
-        setQuestions(review.questions);
+        setChanges(heldChanges);
+        setQuestions(heldQuestions);
         setRejected([]);
         setTailorMeta(null);
         setBaselineReviewed(true);
@@ -580,7 +649,12 @@ export function CvToolApp({
       setEditingVersion(null);
       setSectionEdit(null);
       setAfterDraft("");
-      setStatus(remainingStatus(version, review));
+      setStatus(
+        remainingStatus(
+          version,
+          version === "baseline" ? { ...review, changes: heldChanges, questions: heldQuestions } : review,
+        ),
+      );
       return true;
     } catch (error) {
       setStatus(
