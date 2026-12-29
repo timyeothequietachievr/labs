@@ -158,8 +158,9 @@ function sameLabel(a: string, b: string) {
 }
 
 /**
- * Label for a highlighted bullet: how many open issues it has, then each heuristic name.
- * Done items are not open. A role-level item that names this bullet is included.
+ * Label for a highlighted bullet: each open issue numbered, then its heuristic name,
+ * joined with " | ". Question numbers match the Changes drawer. Done items are not open.
+ * A role-level item that names this bullet is included.
  */
 export function bulletIssueLabel(
   markdown: string,
@@ -190,7 +191,14 @@ export function bulletIssueLabel(
     return true;
   });
   if (!issues.length) return "0";
-  return `${issues.length}: ${issues.map((item) => item.heuristic).filter(Boolean).join(", ")}`;
+  return issues
+    .flatMap((item, index) => {
+      const name = item.heuristic.trim();
+      if (!name) return [];
+      const number = "number" in item && item.number > 0 ? item.number : index + 1;
+      return [`${number}. ${name}`];
+    })
+    .join(" | ");
 }
 
 export function groupChanges(markdown: string, changes: ChangeItem[], questions: QuestionItem[]) {
